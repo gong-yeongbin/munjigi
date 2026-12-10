@@ -1,8 +1,7 @@
 # munjigi (패키지·헤더 접두사는 munjigi)
 
 웹훅 수신 게이트웨이. pnpm + Turborepo 모노레포. `apps/backend`(NestJS), `apps/frontend`(React),
-`apps/deps`(JS 의존성 보안 검사 서버, NestJS. 규칙은 `apps/deps/CLAUDE.md`),
-`packages/{eslint-config,typescript-config}`, `packages/deps-cli`(`munjigi` CLI, deps 서버의 클라이언트. esbuild 단일 번들, 규칙은 `packages/deps-cli/README.md`), `docker/postgres-init/`(로컬 compose·CI의 postgres init SQL. 운영 RDS에는 쓰지 않는다), `infra/`(Terraform: `bootstrap`은 로컬에서 한 번, `frontend`는 GitHub Actions가 plan/apply),
+`packages/{eslint-config,typescript-config}`, `infra/`(Terraform: `bootstrap`은 로컬에서 한 번, `frontend`는 GitHub Actions가 plan/apply),
 `.github/workflows/`(`ci.yml`·`terraform.yml`·`deploy-frontend.yml`).
 
 ## 문서

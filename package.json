@@ -10,9 +10,9 @@
 		"test": "turbo run test",
 		"docker:up": "docker compose -f ./docker-compose.yml up -d --wait",
 		"docker:down": "docker compose -f ./docker-compose.yml down -v",
-		"db:migrate": "pnpm --filter backend run migrate && pnpm --filter deps run migrate",
-		"db:deploy": "pnpm --filter backend run deploy && pnpm --filter deps run deploy",
-		"db:generate": "pnpm --filter backend run generate && pnpm --filter deps run generate",
+		"db:migrate": "pnpm --filter backend run migrate",
+		"db:deploy": "pnpm --filter backend run deploy",
+		"db:generate": "pnpm --filter backend run generate",
 		"db:seed": "pnpm --filter backend run seed"
 	},
 	"devDependencies": {

@@ -15,9 +15,7 @@ WORKDIR /repo
 # frozen-lockfile이 워크스페이스 전체를 대조하므로 쓰지 않는 워크스페이스의 package.json도 필요하다.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/backend/package.json apps/backend/
-COPY apps/deps/package.json apps/deps/
 COPY apps/frontend/package.json apps/frontend/
-COPY packages/deps-cli/package.json packages/deps-cli/
 COPY packages/eslint-config/package.json packages/eslint-config/
 COPY packages/typescript-config/package.json packages/typescript-config/
 RUN pnpm install --frozen-lockfile --filter backend...

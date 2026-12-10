@@ -24,9 +24,6 @@ build
 dist
 *.tsbuildinfo
 
-# Prisma 생성 클라이언트 (apps/deps는 앱 안에 생성한다. apps/deps/prisma/schema.prisma 참고)
-apps/deps/src/generated
-
 # Terraform (lock 파일 .terraform.lock.hcl은 올린다)
 .terraform
 *.tfstate
