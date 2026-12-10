@@ -196,6 +196,7 @@ async function seedActivity(): Promise<void> {
 
 	const [plainSource, signedSource] = project.sources;
 	const [localDestination] = project.destinations;
+	if (!plainSource || !signedSource || !localDestination) throw new Error('시드 프로젝트에 소스 2개와 목적지 1개가 있어야 합니다.');
 	const now = new Date();
 
 	// 일시 정지된 연결을 보여 주려고 목적지를 하나 더 두고 서명 없음 소스와 잇는다. 이 연결로 가는 전달은 held다
@@ -215,7 +216,7 @@ async function seedActivity(): Promise<void> {
 		const receivedAt = new Date(now.getTime() - (seq * 290 + 7) * MINUTE);
 		if (receivedAt >= usagePeriodStart(now)) thisPeriod++;
 		const hook = webhook(signed, seq, receivedAt);
-		const outcome = OUTCOMES[seq % OUTCOMES.length];
+		const outcome = OUTCOMES[seq % OUTCOMES.length] ?? 'ok';
 
 		const deliveries = [{ destination_id: localDestination.id, connection_id: toLocal.get(source.id), ...playOutcome(outcome, receivedAt, now, seq) }];
 		if (!signed && paused.paused_at && receivedAt >= paused.paused_at) {
