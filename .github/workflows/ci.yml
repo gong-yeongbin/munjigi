@@ -1,4 +1,4 @@
-# 루트 CLAUDE.md "완료 기준"과 같은 명령을 돌린다. 백엔드 테스트는 postgres·valkey가 필요해 로컬 compose와 같은 태그로 띄운다
+# 루트 CLAUDE.md "완료 기준"과 같은 명령을 돌린다. 백엔드·deps 테스트는 postgres·valkey가 필요해 로컬 compose와 같은 태그로 띄운다
 name: ci
 
 on:
@@ -48,6 +48,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # deps role·database. 서비스 컨테이너는 checkout 전에 떠서 init 스크립트를 마운트할 수 없어 같은 SQL을 직접 실행한다
+      - name: deps database 생성
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f docker/postgres-init/01-deps.sql
+        env:
+          PGPASSWORD: "1234"
+
       # Prisma 클라이언트가 있어야 타입 검사·빌드가 된다
       - run: pnpm db:generate
 
@@ -55,6 +61,12 @@ jobs:
       - run: pnpm check-types
       - run: pnpm build
 
-      - run: pnpm db:deploy
+      # job env의 DATABASE_URL은 munjigi라서, deps 마이그레이션은 step env로 deps database를 준다.
+      # deps 테스트는 apps/deps/test/setup.ts가 DATABASE_URL을 deps database로 덮어쓴다
+      - run: pnpm --filter backend run deploy
+      - run: pnpm --filter deps run deploy
+        env:
+          DATABASE_URL: postgresql://deps:1234@localhost:5432/deps
       - run: pnpm test
       - run: pnpm --filter backend test:e2e
+      - run: pnpm --filter deps test:e2e

@@ -24,6 +24,9 @@ build
 dist
 *.tsbuildinfo
 
+# Prisma 생성 클라이언트 (apps/deps는 앱 안에 생성한다. apps/deps/prisma/schema.prisma 참고)
+apps/deps/src/generated
+
 # Terraform (lock 파일 .terraform.lock.hcl은 올린다)
 .terraform
 *.tfstate
@@ -39,6 +42,8 @@ plan.txt
 docs/webhook-gateway/plan.md
 docs/webhook-gateway/checklist.md
 docs/webhook-gateway/context-notes.md
+docs/tasks/
+_workspace/
 
 # IntelliJ HTTP Client 비밀 값 (id_token 등)
 http-client.private.env.json
