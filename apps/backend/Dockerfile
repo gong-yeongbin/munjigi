@@ -17,6 +17,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/backend/package.json apps/backend/
 COPY apps/deps/package.json apps/deps/
 COPY apps/frontend/package.json apps/frontend/
+COPY packages/deps-cli/package.json packages/deps-cli/
 COPY packages/eslint-config/package.json packages/eslint-config/
 COPY packages/typescript-config/package.json packages/typescript-config/
 RUN pnpm install --frozen-lockfile --filter backend...
