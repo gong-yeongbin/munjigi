@@ -28,6 +28,7 @@ describe('AppShell', () => {
 		setToken('jwt');
 		renderApp('/app');
 		const nav = screen.getByRole('navigation');
+		expect(screen.getByRole('link', { name: 'munjigi 홈' }).textContent).toBe('m');
 		expect(Array.from(nav.querySelectorAll('a')).map((a) => a.getAttribute('aria-label'))).toEqual(['이벤트', '전달', '연결', '소스', '목적지']);
 		expect(screen.getByRole('link', { name: '이벤트' }).getAttribute('href')).toBe('/app/events');
 		expect(screen.getByRole('link', { name: '이벤트' }).getAttribute('aria-current')).toBe('page');
