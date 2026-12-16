@@ -70,6 +70,16 @@ describe('configureApp', () => {
 		expect(response.json<{ paths: object }>().paths).toHaveProperty('/probe');
 	});
 
+	it('Swagger UI 화면과 정적 파일을 @fastify/static으로 낸다', async () => {
+		const page = await app.inject({ method: 'GET', url: '/docs' });
+		expect(page.statusCode).toBe(200);
+		expect(page.headers['content-type']).toContain('text/html');
+
+		const asset = await app.inject({ method: 'GET', url: '/docs/swagger-ui.css' });
+		expect(asset.statusCode).toBe(200);
+		expect(asset.headers['content-type']).toContain('text/css');
+	});
+
 	describe('인그레스 본문', () => {
 		const post = async (payload: Buffer | string | undefined, headers: Record<string, string> = {}) => {
 			const response = await app.inject({ method: 'POST', url: '/in/abc', payload, headers });
