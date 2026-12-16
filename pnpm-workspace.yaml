@@ -18,3 +18,5 @@ overrides:
   "@nestjs/swagger>js-yaml": "5.4.3"
   # @prisma/config 7.10.1이 effect 3.20.0을 고정 — GHSA-7589-6fvf-x4pw
   "@prisma/config>effect": "3.22.6"
+  # @nestjs/cli 12.0.15(12.x 최신)가 minimatch 11.0.9를 고정 — GHSA-3924-r96c-gp9w
+  "@nestjs/cli>minimatch": "11.0.13"
