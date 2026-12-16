@@ -18,5 +18,3 @@ overrides:
   "@nestjs/swagger>js-yaml": "5.4.3"
   # @prisma/config 7.10.1이 effect 3.20.0을 고정 — GHSA-7589-6fvf-x4pw
   "@prisma/config>effect": "3.22.6"
-  # @nestjs/cli 11.0.24(11.x 최신)가 glob 13.0.6을 고정 — GHSA-3g3m-2fjr-6pw4. 나머지 glob·minimatch advisory는 다음 메이저에서만 고쳐져 두지 않는다
-  "@nestjs/cli>glob": "13.0.7"
