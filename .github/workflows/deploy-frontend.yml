@@ -1,6 +1,13 @@
 # 프론트 빌드 → S3 동기화 → CloudFront 무효화. main의 production 환경에서만, 배포 역할(DEPLOY_ROLE_ARN)로.
 # main에 직접 push해도 배포된다. 대신 같은 커밋의 ci(check)가 통과할 때까지 기다리고, 실패면 배포하지 않는다.
 # 필요한 저장소 variables: DEPLOY_ROLE_ARN, FRONTEND_BUCKET, CLOUDFRONT_DISTRIBUTION_ID (infra/frontend의 terraform output)
+# 시작·종료(성공/실패) 알림을 munjigi 인그레스로 보낸다(.github/scripts/notify-deploy.sh). 필요한 저장소 secrets: WEBHOOK_URL, WEBHOOK_SECRET.
+# 없으면 알림만 건너뛴다. 설정 순서(deploy-backend.yml과 같은 값을 쓴다):
+#   1. 운영 munjigi에 소스를 만든다. 서명 헤더 X-Signature, 서명 인코딩 hex, 키 인코딩 utf8, 서명 앞 문자열 없음,
+#      서명 대상 {header:x-timestamp}.{body}, 시각 헤더 X-Timestamp, 허용 오차 300, 이벤트 ID 헤더 없음
+#   2. openssl rand -hex 32로 키를 만들어 같은 값을 소스의 서명 키와 secrets.WEBHOOK_SECRET에 넣는다
+#   3. secrets.WEBHOOK_URL에 https://api.munjigi.dev/in/<소스 slug>를 넣는다
+#   4. (나중에) munjigi에 목적지(Slack 웹훅 URL)를 만들고 소스와 연결한다. 연결 전에는 알림이 409 no_connection으로 거부된다(배포에는 영향 없음)
 name: deploy-frontend
 
 on:
@@ -48,6 +55,15 @@ jobs:
           done
           echo "ci 대기 시간 초과(20분)"; exit 1
 
+      # 시크릿은 이 단계 env로만 넘긴다. 비어 있으면 스크립트가 건너뛴다. 알림이 실패해도 배포는 계속한다
+      - name: 시작 알림
+        continue-on-error: true
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          STAGE: start
+        run: bash .github/scripts/notify-deploy.sh
+
       - uses: pnpm/action-setup@v4
 
       - uses: actions/setup-node@v4
@@ -84,3 +100,14 @@ jobs:
           aws cloudfront create-invalidation
           --distribution-id "${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}"
           --paths "/" "/index.html"
+
+      # 앞 단계가 실패해도(ci 대기 포함) 돈다. 취소면 보내지 않는다. job.status는 success|failure
+      - name: 종료 알림
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBHOOK_URL }}
+          WEBHOOK_SECRET: ${{ secrets.WEBHOOK_SECRET }}
+          STAGE: ${{ job.status }}
+          SERVICE_URL: https://munjigi.dev
+        run: bash .github/scripts/notify-deploy.sh
