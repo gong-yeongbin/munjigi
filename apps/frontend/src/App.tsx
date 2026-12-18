@@ -38,6 +38,8 @@ export function App({ scope: deployed = SCOPE }: { scope?: Scope | 'admin' }) {
 	if (scope === null) return null;
 	return (
 		<ScopeContext.Provider value={scope}>
+			{/* 정식 주소는 www. apex로 들어와도, 쿼리가 붙어도 같은 주소를 가리킨다. React 19가 head로 올린다 */}
+			<link rel="canonical" href={`https://www.munjigi.dev${pathname}`} />
 			<div key={pathname} className="page">
 				{scope === 'landing' && (
 					<Routes>
