@@ -1,5 +1,24 @@
+import html from '../index.html?raw';
 import robots from '../public/robots.txt?raw';
 import sitemap from '../public/sitemap.xml?raw';
+
+// 모든 경로가 같이 쓰는 index.html의 검색·미리보기 제목. 키워드를 앞에 둔다
+describe('index.html', () => {
+	const TITLE = '웹훅 게이트웨이 munjigi — 유실 없이 받고 자동 재시도';
+	const doc = new DOMParser().parseFromString(html, 'text/html');
+	const meta = (selector: string) => doc.head.querySelector(selector)?.getAttribute('content');
+
+	it('title과 og:title은 웹훅 키워드가 앞에 오는 같은 문구다', () => {
+		const titles = doc.head.querySelectorAll('title');
+		expect(titles).toHaveLength(1);
+		expect(titles[0]?.textContent).toBe(TITLE);
+		expect(meta('meta[property="og:title"]')).toBe(TITLE);
+	});
+
+	it('description은 그대로다', () => {
+		expect(meta('meta[name="description"]')).toBe('외부 서비스의 웹훅을 대신 받아 저장하고, 서버가 답할 때까지 재시도하며 전달합니다.');
+	});
+});
 
 // public/의 검색엔진용 파일. 빌드가 그대로 dist/ 루트에 복사한다
 describe('robots.txt', () => {
