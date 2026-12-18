@@ -161,4 +161,145 @@ describe('SourcesPage', () => {
 		expect(await screen.findByText('지울 소스가 없습니다.')).toBeDefined();
 	});
 
+	describe('서명 키 만들기', () => {
+		const HEX64 = /^[0-9a-f]{64}$/;
+		const SIGNED = { ...SOURCES[0], id: 8, name: '깃허브', slug: 'zzz', signature_config: { header: 'x-hub-signature-256' } };
+		const valueOf = (scope: HTMLElement) => (within(scope).getByLabelText(/서명 키/) as HTMLInputElement).value;
+		// 앞 테스트의 토스트가 화면에 남아 있어 개수의 변화로 본다
+		const toasts = (text: RegExp) => screen.queryAllByText(text).length;
+		// 새 소스 창을 열고 서명 검증을 켠다
+		const openNew = async (u: ReturnType<typeof user>) => {
+			renderApp('/app/sources');
+			await screen.findByText('토스 결제');
+			await u.click(screen.getByRole('button', { name: '새 소스' }));
+			const dialog = await screen.findByRole('dialog');
+			await u.click(within(dialog).getByRole('checkbox', { name: '업체 서명을 검증한다' }));
+			return dialog;
+		};
+
+		it('누르면 64자 hex로 칸을 채우고(있던 값도 덮어씀) 클립보드에 복사한다. 누를 때마다 바뀐다', async () => {
+			const u = user();
+			const dialog = await openNew(u);
+			const field = within(dialog).getByLabelText(/서명 키/);
+			expect(field.getAttribute('placeholder')).toBe('업체가 발급한 키, 없으면 키 만들기');
+			expect(within(dialog).getByText('(저장하면 다시 볼 수 없습니다)')).toBeDefined();
+			expect(within(dialog).queryByText('(저장된 키는 볼 수 없어 다시 넣습니다)')).toBeNull();
+
+			await u.type(field, 'whsec_abc');
+			await u.click(within(dialog).getByRole('button', { name: '키 만들기' }));
+			const first = valueOf(dialog);
+			expect(first).toMatch(HEX64);
+			expect(screen.queryByRole('alertdialog')).toBeNull();
+			expect(await navigator.clipboard.readText()).toBe(first);
+
+			await u.click(within(dialog).getByRole('button', { name: '키 만들기' }));
+			expect(valueOf(dialog)).toMatch(HEX64);
+			expect(valueOf(dialog)).not.toBe(first);
+			expect(await navigator.clipboard.readText()).toBe(valueOf(dialog));
+		});
+
+		it('폼을 제출하지 않고, 만들기를 누르면 그 키가 utf8 키 인코딩으로 간다', async () => {
+			const posted: { signing_secret: string; signature_config: { secret_encoding: string } }[] = [];
+			server.use(
+				http.post('/api/projects/10/sources', async ({ request }) => {
+					posted.push((await request.json()) as (typeof posted)[number]);
+					return HttpResponse.json({ ...SOURCES[0], id: 9, name: '배포 알림', slug: 'newslug', signature_config: { header: 'x-signature' } }, { status: 201 });
+				})
+			);
+			const u = user();
+			const dialog = await openNew(u);
+			await u.type(within(dialog).getByLabelText('이름'), '배포 알림');
+			await u.type(within(dialog).getByLabelText(/서명 키/), 'whsec_abc');
+			await u.type(within(dialog).getByLabelText('서명 헤더'), 'x-signature');
+			const created = toasts(/소스를 만들었습니다/);
+			await u.click(within(dialog).getByRole('button', { name: '키 만들기' }));
+			const key = valueOf(dialog);
+			// 제출되지 않았다: 요청도 토스트도 없고 창은 열린 채다
+			await new Promise((resolve) => setTimeout(resolve, 50));
+			expect(posted).toHaveLength(0);
+			expect(toasts(/소스를 만들었습니다/)).toBe(created);
+			expect(screen.getByRole('dialog')).toBe(dialog);
+			expect(within(dialog).getByRole('button', { name: '만들기' }).hasAttribute('disabled')).toBe(false);
+
+			await u.click(within(dialog).getByRole('button', { name: '만들기' }));
+			await waitFor(() => expect(toasts(/소스를 만들었습니다/)).toBe(created + 1));
+			expect(posted).toHaveLength(1);
+			expect(posted[0]!.signing_secret).toBe(key);
+			expect(posted[0]!.signature_config.secret_encoding).toBe('utf8');
+		});
+
+		it('복사가 실패하거나 클립보드가 없어도 칸은 채워진다', async () => {
+			const u = user();
+			const dialog = await openNew(u);
+			const spy = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('denied'));
+			try {
+				await u.click(within(dialog).getByRole('button', { name: '키 만들기' }));
+				expect(valueOf(dialog)).toMatch(HEX64);
+			} finally {
+				spy.mockRestore();
+			}
+
+			const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+			Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+			try {
+				const before = valueOf(dialog);
+				await u.click(within(dialog).getByRole('button', { name: '키 만들기' }));
+				expect(valueOf(dialog)).toMatch(HEX64);
+				expect(valueOf(dialog)).not.toBe(before);
+			} finally {
+				if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+			}
+		});
+
+		it('수정 화면에서도 만들 수 있고 PATCH로 간다. 라벨은 기존 문구', async () => {
+			const patched: { signing_secret: string; signature_config: { header: string; secret_encoding: string } }[] = [];
+			server.use(
+				http.get('/api/projects/10/sources', () => HttpResponse.json({ data: [SIGNED], next_cursor: null })),
+				http.patch('/api/projects/10/sources/8', async ({ request }) => {
+					patched.push((await request.json()) as (typeof patched)[number]);
+					return HttpResponse.json(SIGNED);
+				})
+			);
+			renderApp('/app/sources?id=8');
+			const u = user();
+			const sheet = await screen.findByRole('dialog');
+			expect(within(sheet).getByText('(저장된 키는 볼 수 없어 다시 넣습니다)')).toBeDefined();
+			expect(within(sheet).queryByText('(저장하면 다시 볼 수 없습니다)')).toBeNull();
+			await u.click(within(sheet).getByRole('button', { name: '키 만들기' }));
+			const first = valueOf(sheet);
+			await u.click(within(sheet).getByRole('button', { name: '키 만들기' }));
+			const key = valueOf(sheet);
+			expect(first).toMatch(HEX64);
+			expect(key).toMatch(HEX64);
+			expect(key).not.toBe(first);
+
+			const saved = toasts(/저장했습니다/);
+			await u.click(within(sheet).getByRole('button', { name: '저장' }));
+			await waitFor(() => expect(toasts(/저장했습니다/)).toBe(saved + 1));
+			expect(patched).toHaveLength(1);
+			expect(patched[0]!.signing_secret).toBe(key);
+			expect(patched[0]!.signature_config).toMatchObject({ header: 'x-hub-signature-256', secret_encoding: 'utf8' });
+		});
+
+		it('서명 검증을 끄면 키 만들기 버튼이 없고 키·설정은 null로 간다', async () => {
+			const posted: unknown[] = [];
+			server.use(
+				http.post('/api/projects/10/sources', async ({ request }) => {
+					posted.push(await request.json());
+					return HttpResponse.json({ ...SOURCES[0], id: 9, name: '넷째', slug: 'newslug' }, { status: 201 });
+				})
+			);
+			renderApp('/app/sources');
+			await screen.findByText('토스 결제');
+			const u = user();
+			await u.click(screen.getByRole('button', { name: '새 소스' }));
+			const dialog = await screen.findByRole('dialog');
+			expect(within(dialog).queryByRole('button', { name: '키 만들기' })).toBeNull();
+			await u.type(within(dialog).getByLabelText('이름'), '넷째');
+			await u.click(within(dialog).getByRole('button', { name: '만들기' }));
+			await waitFor(() => expect(posted).toHaveLength(1));
+			expect(posted[0]).toEqual({ name: '넷째', signing_secret: null, signature_config: null });
+		});
+	});
+
 });

@@ -16,6 +16,9 @@ const toBody = (name: string, verify: boolean, secret: string, config: Signature
 	return { name, signing_secret: secret, signature_config: clean };
 };
 
+// 업체가 키를 주지 않을 때(직접 만든 발신 쪽) 쓸 키. openssl rand -hex 32와 같은 64자 hex
+const newSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('');
+
 type Props = { source?: Source; idPrefix: string; submitLabel: string; pending: boolean; onSubmit: (body: SourceBody) => void; footer?: ReactNode };
 
 // 소스 만들기·수정 폼. 서명 검증을 켜면 업체 서명 설정을 적는다. 키는 다시 조회할 수 없어 수정 때도 새로 넣는다
@@ -53,9 +56,24 @@ export function SourceForm({ source, idPrefix, submitLabel, pending, onSubmit, f
 				<div className="space-y-3 rounded-lg bg-muted/60 p-4">
 					<div>
 						<label htmlFor={id('secret')} className="block text-sm font-medium">
-							서명 키 {source && <span className="font-normal text-muted-foreground">(저장된 키는 볼 수 없어 다시 넣습니다)</span>}
+							서명 키 <span className="font-normal text-muted-foreground">{source ? '(저장된 키는 볼 수 없어 다시 넣습니다)' : '(저장하면 다시 볼 수 없습니다)'}</span>
 						</label>
-						<Input id={id('secret')} className="mt-1.5" placeholder="업체가 발급한 웹훅 시크릿" maxLength={500} value={secret} onChange={(e) => setSecret(e.target.value)} />
+						<div className="mt-1.5 flex items-center gap-2">
+							<Input id={id('secret')} placeholder="업체가 발급한 키, 없으면 키 만들기" maxLength={500} value={secret} onChange={(e) => setSecret(e.target.value)} />
+							<Button
+								type="button"
+								variant="outline"
+								size="xs"
+								onClick={() => {
+									const key = newSecret();
+									setSecret(key);
+									// 복사가 안 되는 환경(HTTP·권한 거부)이어도 칸에는 채워져 있으니 직접 복사하면 된다
+									navigator.clipboard?.writeText(key).catch(() => undefined);
+								}}
+							>
+								키 만들기
+							</Button>
+						</div>
 					</div>
 					<div className="grid grid-cols-2 gap-3">
 						<div>
