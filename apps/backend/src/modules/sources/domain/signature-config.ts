@@ -24,8 +24,8 @@ export const signatureConfigSchema = z.strictObject({
 	// 시크릿을 HMAC 키로 바꾸는 방법. utf8은 글자 그대로, base64는 디코딩한 바이트가 키다.
 	// Standard Webhooks 규격(포트원 V2, Svix)은 `whsec_` 뒤가 base64 키라 base64로 둔다
 	secret_encoding: z.enum(['utf8', 'base64']).default('utf8'),
-	// 서명 값 앞에 붙는 문자열. 예: GitHub `sha256=`
-	prefix: z.string().max(32).optional(),
+	// 서명 값 앞에 붙는 문자열. 예: GitHub `sha256=`. 앞뒤 공백은 자른다(읽을 때도 이 스키마라 예전에 저장된 값도 정리된다)
+	prefix: z.string().trim().max(32).optional(),
 	signed_payload: signedPayload.default('{body}'),
 	// 재전송 공격 방지. 이 헤더의 시각이 허용 오차 밖이면 거부한다
 	timestamp_header: headerName.optional(),

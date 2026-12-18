@@ -1,3 +1,4 @@
+import { CipherService } from '@/infra/cipher/cipher.service';
 import type { DestinationDto, DestinationPageDto } from '@/modules/destinations/dto/get-destination.dto';
 import { createTestApp, errorOf, type LoggedIn, type TestApp } from './support';
 
@@ -66,6 +67,9 @@ describe('destinations (e2e)', () => {
 		['concurrency 범위 밖', { name: 'a', url: URL, concurrency: 0 }, 'concurrency'],
 		['headers 값에 줄바꿈', { name: 'a', url: URL, headers: { 'X-A': 'a\r\nX-Injected: 1' } }, 'headers'],
 		['headers 값이 문자열이 아님', { name: 'a', url: URL, headers: { 'X-A': 1 } }, 'headers'],
+		['이름이 공백뿐', { name: '   ', url: URL }, 'name'],
+		['url이 공백뿐', { name: 'a', url: '   ' }, 'url'],
+		['url이 문자열이 아님', { name: 'a', url: 123 }, 'url'],
 	])('400 validation_failed — %s', async (_name, body, field) => {
 		const error = errorOf(await create(body).expect(400));
 		expect(error.code).toBe('validation_failed');
@@ -86,6 +90,18 @@ describe('destinations (e2e)', () => {
 		expect(((await patch({ headers: null }).expect(200)).body as DestinationDto).headers).toEqual({});
 		expect(await stored()).toBeNull();
 		await patch({ timeout_ms: 31_000 }).expect(400);
+	});
+
+	it('이름·url·헤더 값의 앞뒤 공백은 잘라 저장한다', async () => {
+		const created = (await create({ name: '  orders  ', url: ' https://a.com ', headers: { Authorization: ' Bearer x ', 'X-Source': ' munjigi ' } }).expect(201)).body as DestinationDto;
+		expect(created).toMatchObject({ name: 'orders', url: 'https://a.com', headers: { Authorization: 'Bearer ****', 'X-Source': 'munjigi' } });
+		const row = async () => t.prisma.destination.findUniqueOrThrow({ where: { id: created.id } });
+		expect(await row()).toMatchObject({ name: 'orders', url: 'https://a.com' });
+		expect(JSON.parse(t.app.get(CipherService).decrypt((await row()).headers_enc!))).toEqual({ Authorization: 'Bearer x', 'X-Source': 'munjigi' });
+
+		const patched = (await t.http().patch(path(projectId, created.id)).set(auth(owner)).send({ name: '  orders v2  ', url: ' https://b.com/hooks ' }).expect(200)).body as DestinationDto;
+		expect(patched).toMatchObject({ name: 'orders v2', url: 'https://b.com/hooks' });
+		expect(await row()).toMatchObject({ name: 'orders v2', url: 'https://b.com/hooks' });
 	});
 
 	it('만들고·바꾸고·지운다. 지운 뒤에는 404 destination_not_found', async () => {

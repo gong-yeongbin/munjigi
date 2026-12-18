@@ -12,6 +12,7 @@ export const headersSchema = z
 			.regex(/^[A-Za-z0-9-]+$/, '헤더 이름은 영문·숫자·하이픈만 쓸 수 있습니다.'),
 		z
 			.string()
+			.trim()
 			.max(4096)
 			.regex(/^[^\r\n]*$/, '헤더 값에 줄바꿈을 넣을 수 없습니다.'),
 	)

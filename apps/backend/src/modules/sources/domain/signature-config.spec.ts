@@ -44,3 +44,21 @@ describe('signatureConfigSchema', () => {
 		expect(parse(value).success).toBe(false);
 	});
 });
+
+describe('signatureConfigSchema prefix 공백', () => {
+	const prefixOf = (prefix: string) => signatureConfigSchema.safeParse({ header: 'x-sig', prefix });
+
+	it('앞뒤 공백을 자른다. 예전에 공백째 저장된 값도 읽을 때 이 스키마로 정리된다', () => {
+		expect(prefixOf(' sha256= ').data?.prefix).toBe('sha256=');
+	});
+
+	it('공백만 있으면 빈 문자열이 된다. 서명 검증에서는 접두사 없음과 같다', () => {
+		expect(prefixOf('   ').data?.prefix).toBe('');
+	});
+
+	it('길이는 자른 뒤에 센다', () => {
+		const body = 'a'.repeat(32);
+		expect(prefixOf(` ${body} `).data?.prefix).toBe(body);
+		expect(prefixOf(`${body}a`).success).toBe(false);
+	});
+});

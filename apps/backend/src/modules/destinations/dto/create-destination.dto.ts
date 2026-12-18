@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { IsInt, IsNotEmpty, IsOptional, IsString, IsUrl, Max, MaxLength, Min } from 'class-validator';
+import { Trim } from '@/common/http/trim';
 import { IsZod } from '@/common/http/zod';
 import { type DestinationHeaders, headersSchema } from '../domain/headers';
 
 export class CreateDestinationDto {
 	@ApiProperty({ description: '목적지 이름', maxLength: 100, example: '주문 서버' })
+	@Trim()
 	@IsString()
 	@IsNotEmpty()
 	@MaxLength(100)
@@ -12,6 +14,7 @@ export class CreateDestinationDto {
 
 	// 사설 IP 차단(SSRF)은 실제로 요청을 보내는 8. delivery에서 다룬다
 	@ApiProperty({ description: '웹훅을 전달할 http(s) 주소', maxLength: 2048, example: 'https://api.example.com/webhooks' })
+	@Trim()
 	@IsUrl({ protocols: ['http', 'https'], require_protocol: true, require_tld: false })
 	@MaxLength(2048)
 	url: string;

@@ -10,7 +10,7 @@ const EMPTY_CONFIG: SignatureConfig = { header: '', encoding: 'hex', secret_enco
 const toBody = (name: string, verify: boolean, secret: string, config: SignatureConfig): SourceBody => {
 	if (!verify) return { name, signing_secret: null, signature_config: null };
 	const clean: SignatureConfig = { header: config.header.trim(), encoding: config.encoding, secret_encoding: config.secret_encoding, signed_payload: config.signed_payload?.trim() || '{body}', tolerance_sec: config.tolerance_sec };
-	if (config.prefix) clean.prefix = config.prefix;
+	if (config.prefix?.trim()) clean.prefix = config.prefix.trim();
 	if (config.timestamp_header?.trim()) clean.timestamp_header = config.timestamp_header.trim();
 	if (config.event_id_header?.trim()) clean.event_id_header = config.event_id_header.trim();
 	return { name, signing_secret: secret, signature_config: clean };

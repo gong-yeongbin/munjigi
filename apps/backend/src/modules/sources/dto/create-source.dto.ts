@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Trim } from '@/common/http/trim';
 import { IsZod } from '@/common/http/zod';
 import { type SignatureConfig, signatureConfigSchema } from '../domain/signature-config';
 
 export class CreateSourceDto {
 	@ApiProperty({ description: '소스 이름', maxLength: 100, example: '토스 지급대행' })
+	@Trim()
 	@IsString()
 	@IsNotEmpty()
 	@MaxLength(100)
@@ -18,6 +20,7 @@ export class CreateSourceDto {
 		example: 'whsec_abc123',
 	})
 	@IsOptional()
+	@Trim()
 	@IsString()
 	@IsNotEmpty()
 	@MaxLength(500)

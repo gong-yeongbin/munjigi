@@ -1,3 +1,4 @@
+import { CipherService } from '@/infra/cipher/cipher.service';
 import type { SourceDto, SourcePageDto } from '@/modules/sources/dto/get-source.dto';
 import { createTestApp, errorOf, type LoggedIn, type TestApp } from './support';
 
@@ -98,6 +99,26 @@ describe('sources (e2e)', () => {
 		await patch({ signature_config: null }).expect(400);
 		expect((await patch({ signing_secret: null, signature_config: null }).expect(200)).body).toMatchObject({ name: 'portone v2', signature_config: null });
 		expect(await secret()).toBeNull();
+	});
+
+	it('이름·서명 키·서명 앞 문자열의 앞뒤 공백은 잘라 저장한다. 이름·키가 공백뿐이면 400 validation_failed', async () => {
+		const cipher = t.app.get(CipherService);
+		const secretOf = async (id: number) => cipher.decrypt((await t.prisma.source.findUniqueOrThrow({ where: { id } })).signing_secret_enc!);
+
+		const plain = (await create({ name: '  toss  ' }).expect(201)).body as SourceDto;
+		expect(plain.name).toBe('toss');
+		await t.http().patch(path(projectId, plain.id)).set(auth(owner)).send({ name: '  toss v2  ' }).expect(200);
+		expect((await t.prisma.source.findUniqueOrThrow({ where: { id: plain.id } })).name).toBe('toss v2');
+
+		const signed = (await create({ name: 'gh', signing_secret: '  whsec_x  ', signature_config: { header: 'x-hub-signature-256', prefix: ' sha256= ' } }).expect(201)).body as SourceDto;
+		expect(signed.signature_config).toMatchObject({ prefix: 'sha256=' });
+		expect((await t.prisma.source.findUniqueOrThrow({ where: { id: signed.id } })).signature_config).toMatchObject({ prefix: 'sha256=' });
+		expect(await secretOf(signed.id)).toBe('whsec_x');
+		await t.http().patch(path(projectId, signed.id)).set(auth(owner)).send({ signing_secret: '  whsec_y  ' }).expect(200);
+		expect(await secretOf(signed.id)).toBe('whsec_y');
+
+		expect(errorOf(await create({ name: '   ' }).expect(400))).toMatchObject({ code: 'validation_failed', details: [{ field: 'name' }] });
+		expect(errorOf(await create({ name: 'gh2', signing_secret: '   ', signature_config: CONFIG }).expect(400))).toMatchObject({ code: 'validation_failed', details: [{ field: 'signing_secret' }] });
 	});
 
 	it('만들고·바꾸고·지운다. 지운 뒤에는 404 source_not_found', async () => {

@@ -58,6 +58,34 @@ describe('SourcesPage', () => {
 		expect(within(sheet).getByLabelText('받는 주소').getAttribute('value')).toBe('http://localhost:3000/api/in/newslug');
 	});
 
+	it.each([
+		['앞뒤 공백은 잘라 보낸다', ' sha256= ', 'sha256='],
+		['공백뿐이면 보내지 않는다', '   ', undefined],
+	])('새 소스: 서명 앞 문자열 — %s', async (_name, typed, expected) => {
+		const posted: { signature_config: Record<string, unknown> }[] = [];
+		server.use(
+			http.post('/api/projects/10/sources', async ({ request }) => {
+				posted.push((await request.json()) as (typeof posted)[number]);
+				return HttpResponse.json({ ...SOURCES[0], id: 9, name: '포트원', slug: 'newslug', signature_config: { header: 'webhook-signature' } }, { status: 201 });
+			})
+		);
+		renderApp('/app/sources');
+		await screen.findByText('토스 결제');
+		const u = user();
+		await u.click(screen.getByRole('button', { name: '새 소스' }));
+		const dialog = await screen.findByRole('dialog');
+		await u.type(within(dialog).getByLabelText('이름'), '포트원');
+		await u.click(within(dialog).getByRole('checkbox', { name: '업체 서명을 검증한다' }));
+		await u.type(within(dialog).getByLabelText(/서명 키/), 'whsec_abc');
+		await u.type(within(dialog).getByLabelText('서명 헤더'), 'webhook-signature');
+		await u.type(within(dialog).getByLabelText('서명 앞 문자열'), typed);
+		await u.click(within(dialog).getByRole('button', { name: '만들기' }));
+		await waitFor(() => expect(posted).toHaveLength(1));
+		const config = posted[0]!.signature_config;
+		expect('prefix' in config).toBe(expected !== undefined);
+		expect(config.prefix).toBe(expected);
+	});
+
 	it('상세: 서명을 끄고 저장하면 둘 다 null로 보낸다. 주소 새로 발급·삭제는 확인 뒤', async () => {
 		const patched: unknown[] = [];
 		server.use(

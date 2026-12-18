@@ -42,3 +42,23 @@ describe('maskHeaders', () => {
 		expect(maskHeaders({})).toEqual({});
 	});
 });
+
+describe('headersSchema 값 공백', () => {
+	it('값의 앞뒤 공백을 자른다. 예전에 공백째 저장된 값도 읽을 때 이 스키마로 정리된다', () => {
+		expect(headersSchema.parse({ Authorization: ' Bearer x ' })).toEqual({ Authorization: 'Bearer x' });
+	});
+
+	it('공백만 있으면 빈 문자열이 된다', () => {
+		expect(headersSchema.parse({ 'X-A': '   ' })).toEqual({ 'X-A': '' });
+	});
+
+	it('끝의 줄바꿈은 잘려 통과하고, 가운데 줄바꿈은 여전히 거부한다', () => {
+		expect(headersSchema.parse({ Authorization: 'Bearer x\n' })).toEqual({ Authorization: 'Bearer x' });
+		expect(headersSchema.safeParse({ 'X-A': 'a\nb' }).success).toBe(false);
+		expect(headersSchema.safeParse({ 'X-A': ' a\r\nX-Injected: 1 ' }).success).toBe(false);
+	});
+
+	it('자른 값은 그대로 가려진다', () => {
+		expect(maskHeaders(headersSchema.parse({ Authorization: ' Bearer x ' }))).toEqual({ Authorization: 'Bearer ****' });
+	});
+});

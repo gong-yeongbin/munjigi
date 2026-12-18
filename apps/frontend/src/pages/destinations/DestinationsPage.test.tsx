@@ -52,6 +52,29 @@ describe('DestinationsPage', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 	});
 
+	it('새 목적지: 헤더 값의 앞뒤 공백은 잘라 보낸다', async () => {
+		const posted: unknown[] = [];
+		server.use(
+			http.post('/api/projects/10/destinations', async ({ request }) => {
+				posted.push(await request.json());
+				return HttpResponse.json({ ...DESTINATIONS[0], id: 4, name: '주문 서버' }, { status: 201 });
+			})
+		);
+		renderApp('/app/destinations');
+		await screen.findByText('고객 서버');
+		const u = user();
+		await u.click(screen.getByRole('button', { name: '새 목적지' }));
+		const dialog = await screen.findByRole('dialog');
+		await u.type(within(dialog).getByLabelText('이름'), '주문 서버');
+		await u.type(within(dialog).getByLabelText('주소'), 'https://api.example.com/hooks');
+		await u.click(within(dialog).getByRole('button', { name: '헤더 추가' }));
+		await u.type(within(dialog).getByLabelText('헤더 이름 1'), 'Authorization');
+		await u.type(within(dialog).getByLabelText('헤더 값 1'), ' Bearer x ');
+		await u.click(within(dialog).getByRole('button', { name: '만들기' }));
+		await waitFor(() => expect(posted).toHaveLength(1));
+		expect((posted[0] as { headers: unknown }).headers).toEqual({ Authorization: 'Bearer x' });
+	});
+
 	it('상세: 고쳐서 저장하고, 헤더 줄을 지우고, 삭제는 확인 뒤', async () => {
 		const patched: unknown[] = [];
 		server.use(

@@ -25,7 +25,7 @@ export function DestinationForm({ destination, idPrefix, submitLabel, pending, o
 			onSubmit={(e) => {
 				e.preventDefault();
 				const picked = headers.filter((h) => h.name.trim() !== '');
-				onSubmit({ name: name.trim(), url: url.trim(), headers: picked.length ? Object.fromEntries(picked.map((h) => [h.name.trim(), h.value])) : null, timeout_ms: timeout * 1000, concurrency });
+				onSubmit({ name: name.trim(), url: url.trim(), headers: picked.length ? Object.fromEntries(picked.map((h) => [h.name.trim(), h.value.trim()])) : null, timeout_ms: timeout * 1000, concurrency });
 			}}
 		>
 			<div>
