@@ -31,8 +31,6 @@ export function MePage() {
 					<dd>{PLAN_LABEL[me.data.plan]}</dd>
 					<dt className="text-muted-foreground">가입</dt>
 					<dd>{formatTime(me.data.created_at)}</dd>
-					<dt className="text-muted-foreground">로그인</dt>
-					<dd>구글 계정. 이름·이메일은 구글에서 가져옵니다.</dd>
 				</dl>
 			)}
 			<Button type="button" variant="outline" size="sm" className="mt-4" onClick={logout}>
