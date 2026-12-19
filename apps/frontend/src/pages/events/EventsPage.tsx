@@ -12,12 +12,26 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EventSheet } from './EventSheet';
 import { RejectedTable } from './RejectedTable';
 
+// 브라우저 시간 기준 오늘(YYYY-MM-DD)
+const today = () => {
+	const d = new Date();
+	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+// 날짜 칸(YYYY-MM-DD)을 그날 0시(브라우저 시간)의 ISO로. 까지는 offset 1로 다음 날 0시를 보낸다(서버가 lt라 그날 하루를 포함). 비우면 조건을 뺀다
+const dayStart = (value: string, offset = 0) => {
+	if (!value) return undefined;
+	const [y, m, d] = value.split('-').map(Number);
+	return new Date(y!, m! - 1, d! + offset).toISOString();
+};
+
 // 받은 웹훅 목록. 거부된 요청은 같은 화면의 탭(Hookdeck의 Requests와 같다). 행을 누르면 오른쪽에 상세.
 // 열린 상세와 탭은 URL(?id=, ?view=rejected)에 둬 새로고침해도 유지된다
 export function EventsPage() {
 	const { current } = useProject();
 	const [params, setParams] = useSearchParams();
-	const [filter, setFilter] = useState<EventFilter>({});
+	// 처음 열면 받은 시각을 오늘 하루로 채운다
+	const [initialDay] = useState(today);
+	const [filter, setFilter] = useState<EventFilter>({ received_after: dayStart(initialDay), received_before: dayStart(initialDay, 1) });
 	// "더 보기"로 이어 붙인 페이지들
 	const [cursors, setCursors] = useState<string[]>([]);
 	const openId = params.get('id');
@@ -57,8 +71,6 @@ export function EventsPage() {
 		setParams(params, { replace: true });
 	};
 	const sourceOptions = sources.data?.map((s) => ({ value: s.id, label: s.name }));
-	// 날짜 입력은 브라우저 기본 datetime-local. 비우면 조건을 뺀다
-	const toIso = (value: string) => (value ? new Date(value).toISOString() : undefined);
 
 	return (
 		<div>
@@ -77,9 +89,9 @@ export function EventsPage() {
 				<>
 					<div className="mt-5 flex flex-wrap items-center gap-2">
 						<SourceSelect options={sourceOptions} value={filter.source_id} loading={sources.isPending && enabled} onChange={(source_id) => changeFilter({ ...filter, source_id })} />
-						<Input type="datetime-local" aria-label="받은 시각 부터" className="w-52" onChange={(e) => changeFilter({ ...filter, received_after: toIso(e.target.value) })} />
+						<Input type="date" aria-label="받은 날짜 부터" className="w-40" defaultValue={initialDay} onChange={(e) => changeFilter({ ...filter, received_after: dayStart(e.target.value) })} />
 						<span className="text-muted-foreground">~</span>
-						<Input type="datetime-local" aria-label="받은 시각 까지" className="w-52" onChange={(e) => changeFilter({ ...filter, received_before: toIso(e.target.value) })} />
+						<Input type="date" aria-label="받은 날짜 까지" className="w-40" defaultValue={initialDay} onChange={(e) => changeFilter({ ...filter, received_before: dayStart(e.target.value, 1) })} />
 						{pages.data && <span className="ml-auto text-[13px] text-muted-foreground">{rows.length.toLocaleString()}건</span>}
 					</div>
 

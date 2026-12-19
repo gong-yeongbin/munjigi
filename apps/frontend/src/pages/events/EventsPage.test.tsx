@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setToken } from '@/auth/token';
@@ -36,7 +36,25 @@ describe('EventsPage', () => {
 		expect(bodyRows()).toHaveLength(2);
 	});
 
-	it('소스와 받은 시각으로 거른다', async () => {
+	it('처음에는 받은 날짜 두 칸을 오늘로 채우고 오늘 0시~내일 0시로 조회한다', async () => {
+		const seen: URLSearchParams[] = [];
+		server.use(
+			http.get('/api/projects/10/events', ({ request }) => {
+				seen.push(new URL(request.url).searchParams);
+				return HttpResponse.json({ data: [], next_cursor: null });
+			})
+		);
+		const now = new Date();
+		const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+		renderApp('/app/events');
+		await waitFor(() => expect(seen).toHaveLength(1));
+		expect((screen.getByLabelText('받은 날짜 부터') as HTMLInputElement).value).toBe(ymd);
+		expect((screen.getByLabelText('받은 날짜 까지') as HTMLInputElement).value).toBe(ymd);
+		expect(seen[0]!.get('received_after')).toBe(new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString());
+		expect(seen[0]!.get('received_before')).toBe(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString());
+	});
+
+	it('소스와 받은 날짜로 거른다. 까지는 그날 하루를 포함하고, 비우면 조건을 뺀다', async () => {
 		renderApp('/app/events');
 		await screen.findByText('토스 결제');
 		const u = user();
@@ -44,16 +62,21 @@ describe('EventsPage', () => {
 		await u.click(await screen.findByRole('option', { name: '토스 결제' }));
 		await waitFor(() => expect(bodyRows()).toHaveLength(1));
 		expect(screen.queryByText('삭제된 소스')).toBeNull();
-		// 시각 필터는 ISO로 바뀌어 요청에 실린다
-		const seen: string[] = [];
+		// 날짜는 그날 0시(브라우저 시간)의 ISO로, 까지는 다음 날 0시로 바뀌어 요청에 실린다
+		const seen: URLSearchParams[] = [];
 		server.use(
 			http.get('/api/projects/10/events', ({ request }) => {
-				seen.push(new URL(request.url).searchParams.get('received_after') ?? '');
+				seen.push(new URL(request.url).searchParams);
 				return HttpResponse.json({ data: [], next_cursor: null });
 			})
 		);
-		await u.type(screen.getByLabelText('받은 시각 부터'), '2026-10-15T12:00');
-		await waitFor(() => expect(seen.at(-1)).toBe(new Date('2026-10-15T12:00').toISOString()));
+		fireEvent.change(screen.getByLabelText('받은 날짜 부터'), { target: { value: '2026-10-15' } });
+		await waitFor(() => expect(seen.at(-1)?.get('received_after')).toBe(new Date(2026, 9, 15).toISOString()));
+		fireEvent.change(screen.getByLabelText('받은 날짜 까지'), { target: { value: '2026-10-15' } });
+		await waitFor(() => expect(seen.at(-1)?.get('received_before')).toBe(new Date(2026, 9, 16).toISOString()));
+		fireEvent.change(screen.getByLabelText('받은 날짜 까지'), { target: { value: '' } });
+		await waitFor(() => expect(seen.at(-1)?.has('received_before')).toBe(false));
+		expect(seen.at(-1)?.get('received_after')).toBe(new Date(2026, 9, 15).toISOString());
 	});
 
 	it('행을 누르면 상세(전달·헤더·본문)가 열리고 URL에 id가 남는다. 리플레이는 확인 뒤 보낸다', async () => {
