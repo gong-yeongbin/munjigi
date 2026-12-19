@@ -5,22 +5,28 @@ import type { EventDetail, EventFilter, EventRepository, EventRow, NewReplay, Re
 // 본문은 목록·상세에 넣지 않는다
 const WITHOUT_BODY = { body: true } as const;
 
+// 목록과 건수가 같은 조건을 쓴다
+const where = (projectId: number, filter: EventFilter) => ({
+	project_id: projectId,
+	source_id: filter.source_id,
+	received_at: { gte: filter.received_after, lt: filter.received_before },
+});
+
 @Injectable()
 export class PrismaEventRepository implements EventRepository {
 	constructor(private readonly prisma: PrismaService) {}
 
 	list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number): Promise<EventRow[]> {
 		return this.prisma.event.findMany({
-			where: {
-				project_id: projectId,
-				source_id: filter.source_id,
-				received_at: { gte: filter.received_after, lt: filter.received_before },
-				...(cursor === null ? {} : { id: { lt: cursor } }),
-			},
+			where: { ...where(projectId, filter), ...(cursor === null ? {} : { id: { lt: cursor } }) },
 			omit: WITHOUT_BODY,
 			orderBy: { id: 'desc' },
 			take,
 		});
+	}
+
+	count(projectId: number, filter: EventFilter): Promise<number> {
+		return this.prisma.event.count({ where: where(projectId, filter) });
 	}
 
 	find(projectId: number, id: bigint): Promise<EventDetail | null> {

@@ -47,6 +47,8 @@ describe('events (e2e)', () => {
 			// 실제 수신 경로로 만든다. 두 번째는 경로·쿼리가 있다
 			first = await receive(source.slug, BODY);
 			second = await receive(source.slug, '{"order":2}', '/orders/42?v=2');
+			// 같은 user의 다른 project 이벤트. 총 건수에 들어가지 않아야 한다
+			await t.prisma.event.create({ data: { project_id: otherProjectId, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2 } });
 		});
 
 		it('목록을 최근 것부터 준다. 본문은 없고 크기만 있다.', async () => {
@@ -55,14 +57,22 @@ describe('events (e2e)', () => {
 			expect(page.data[1]).toMatchObject({ project_id: projectId, source_id: source.id, method: 'PUT', path: '', query: '', size: Buffer.byteLength(BODY), content_type: 'application/json', verified: false, headers: { 'x-vendor': 'toss' } });
 			expect(page.data[0]).toMatchObject({ path: '/orders/42', query: 'v=2' });
 			expect(page.data[0]).not.toHaveProperty('body');
+			// 다른 project의 이벤트는 세지 않는다
+			expect(page.total).toBe(2);
 		});
 
-		it('source_id·received_after·received_before로 거른다. 날짜 모양이 틀리면 400', async () => {
+		it('source_id·received_after·received_before로 거른다. 총 건수도 같은 필터로 센다. 날짜 모양이 틀리면 400', async () => {
 			const receivedAt = (await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt(second) } })).received_at;
-			expect((await list(`?source_id=${source.id}`)).data).toHaveLength(2);
-			expect((await list(`?source_id=${source.id + 1000}`)).data).toEqual([]);
-			expect((await list(`?received_after=${receivedAt.toISOString()}`)).data.map((e) => e.id)).toEqual([second]);
-			expect((await list(`?received_before=${receivedAt.toISOString()}`)).data.map((e) => e.id)).toEqual([first]);
+			const bySource = await list(`?source_id=${source.id}`);
+			expect(bySource.data).toHaveLength(2);
+			expect(bySource.total).toBe(2);
+			expect(await list(`?source_id=${source.id + 1000}`)).toMatchObject({ data: [], total: 0 });
+			const after = await list(`?received_after=${receivedAt.toISOString()}`);
+			expect(after.data.map((e) => e.id)).toEqual([second]);
+			expect(after.total).toBe(1);
+			const before = await list(`?received_before=${receivedAt.toISOString()}`);
+			expect(before.data.map((e) => e.id)).toEqual([first]);
+			expect(before.total).toBe(1);
 			expect(errorOf(await t.http().get(path(projectId, '?received_after=yesterday')).set(auth(owner)).expect(400))).toMatchObject({ code: 'validation_failed', details: [{ field: 'received_after' }] });
 		});
 
@@ -86,12 +96,21 @@ describe('events (e2e)', () => {
 			expect((response.body as Buffer).toString()).toBe(BODY);
 		});
 
-		it('목록 커서로 두 페이지 순회 후 next_cursor null', async () => {
+		it('목록 커서로 두 페이지 순회 후 next_cursor null. 총 건수는 첫 쪽에만 있고 커서 쪽은 null', async () => {
 			const page1 = await list('?limit=1');
 			expect(page1.next_cursor).toBe(second);
+			expect(page1.total).toBe(2);
 			const page2 = await list(`?limit=1&cursor=${page1.next_cursor}`);
 			expect([...page1.data, ...page2.data].map((e) => e.id)).toEqual([second, first]);
 			expect(page2.next_cursor).toBeNull();
+			expect(page2.total).toBeNull();
+		});
+
+		it('Swagger 목록 응답에 total(nullable)이 있다', async () => {
+			const schemas = ((await t.http().get('/docs-json').expect(200)).body as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }).components.schemas;
+			const properties = schemas.EventPageDto!.properties;
+			expect(Object.keys(properties)).toEqual(['data', 'next_cursor', 'total']);
+			expect(properties.total).toMatchObject({ type: 'number', nullable: true });
 		});
 
 		it('다른 project의 이벤트는 404(본문도), 남의 project는 404, 토큰이 없으면 401', async () => {

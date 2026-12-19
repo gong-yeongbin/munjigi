@@ -2,12 +2,14 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setToken } from '@/auth/token';
-import { DETAIL, EVENTS, server } from '@/test/msw';
-import { renderApp } from '@/test/render';
+import { DETAIL, EVENTS, REJECTED, server } from '@/test/msw';
+import { currentSearch, renderApp } from '@/test/render';
 
 const user = () => userEvent.setup();
 // 표의 본문 행만 (헤더 행 제외)
 const bodyRows = () => screen.getAllByRole('row').slice(1);
+// 페이저의 "N / M쪽" 글자. M은 총 건수에 따라 달라 쪽 번호만 본다
+const pageOf = (n: number) => new RegExp(`^${n} / \\d+쪽$`);
 
 describe('EventsPage', () => {
 	beforeEach(() => {
@@ -28,12 +30,513 @@ describe('EventsPage', () => {
 		expect(screen.getByText('shop')).toBeDefined();
 	});
 
-	it('더 보기를 누르면 다음 페이지를 이어 붙인다', async () => {
+	describe('받은 요청 탭: 한 쪽씩', () => {
+		// 1쪽 121·120(total 120), cursor=120이면 119, cursor=119이면 118. 받은 쿼리를 기록한다
+		const seen: URLSearchParams[] = [];
+		const row = (id: string) => ({ ...EVENTS[0]!, id });
+		const threePages = (gate?: Promise<void>) =>
+			http.get('/api/projects/10/events', async ({ request }) => {
+				const query = new URL(request.url).searchParams;
+				seen.push(query);
+				const cursor = query.get('cursor');
+				if (cursor === '120') {
+					await gate;
+					return HttpResponse.json({ data: [row('119')], next_cursor: '119', total: null });
+				}
+				if (cursor === '119') return HttpResponse.json({ data: [row('118')], next_cursor: null, total: null });
+				return HttpResponse.json({ data: EVENTS, next_cursor: '120', total: 48 });
+			});
+		const ids = () => bodyRows().map((r) => within(r).getAllByRole('cell').at(-1)!.textContent);
+		const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+		const goNext = async () => {
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			await user().click(button('다음'));
+		};
+
+		beforeEach(() => {
+			seen.length = 0;
+			server.use(threePages());
+		});
+
+		it('표 아래에 이전 · N / M쪽 · 다음이 있고 더 보기는 없다', async () => {
+			renderApp('/app/events');
+			expect(await screen.findByText('1 / 3쪽')).toBeDefined();
+			const pager = screen.getByText('1 / 3쪽').parentElement!;
+			expect([...pager.children].map((e) => e.textContent)).toEqual(['이전', '1 / 3쪽', '다음']);
+			expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
+		});
+
+		it('다음은 그 한 쪽만 요청하고 그 쪽 행만 보인다. 이전은 앞 쪽을 보여 준다', async () => {
+			renderApp('/app/events');
+			await screen.findByText(pageOf(1));
+			// 한 쪽은 30건
+			expect(seen.every((q) => q.get('limit') === '20')).toBe(true);
+			const before = seen.length;
+			await goNext();
+			expect(await screen.findByText(pageOf(2))).toBeDefined();
+			await waitFor(() => expect(ids()).toEqual(['119']));
+			expect(seen.slice(before).map((q) => q.get('cursor'))).toEqual(['120']);
+
+			await user().click(button('이전'));
+			await waitFor(() => expect(ids()).toEqual(['121', '120']));
+			expect(screen.getByText(pageOf(1))).toBeDefined();
+
+			await goNext();
+			await waitFor(() => expect(ids()).toEqual(['119']));
+			await goNext();
+			await waitFor(() => expect(ids()).toEqual(['118']));
+			expect(screen.getByText(pageOf(3))).toBeDefined();
+			await user().click(button('이전'));
+			await waitFor(() => expect(ids()).toEqual(['119']));
+			expect(screen.getByText(pageOf(2))).toBeDefined();
+		});
+
+		it('1쪽이면 이전, 다음 쪽이 없으면 다음, 받는 중이면 둘 다 비활성', async () => {
+			let open = () => undefined as void;
+			server.use(threePages(new Promise<void>((resolve) => (open = resolve))));
+			renderApp('/app/events');
+			await screen.findByText(pageOf(1));
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			expect(button('이전').disabled).toBe(true);
+			await user().click(button('다음'));
+			await waitFor(() => expect(button('다음').disabled).toBe(true));
+			expect(button('이전').disabled).toBe(true);
+			open();
+			await waitFor(() => expect(ids()).toEqual(['119']));
+			await waitFor(() => expect(button('이전').disabled).toBe(false));
+			// 2쪽의 next_cursor는 '119'라 다음이 켜지고, 3쪽(null)에서 꺼진다
+			await goNext();
+			await waitFor(() => expect(ids()).toEqual(['118']));
+			expect(button('다음').disabled).toBe(true);
+		});
+
+		it('쪽이 바뀌면 맨 위로 스크롤한다', async () => {
+			const scrollTo = vi.spyOn(window, 'scrollTo');
+			try {
+				renderApp('/app/events');
+				await screen.findByText(pageOf(1));
+				await goNext();
+				await screen.findByText(pageOf(2));
+				expect(scrollTo).toHaveBeenCalledTimes(1);
+				expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+				await waitFor(() => expect(button('이전').disabled).toBe(false));
+				await user().click(button('이전'));
+				expect(scrollTo).toHaveBeenCalledTimes(2);
+				expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+			} finally {
+				scrollTo.mockRestore();
+			}
+		});
+
+		it('필터를 바꾸면 1쪽으로 돌아간다', async () => {
+			renderApp('/app/events');
+			await screen.findByText('토스 결제');
+			await goNext();
+			await screen.findByText(pageOf(2));
+			const u = user();
+			await u.click(screen.getByRole('combobox', { name: '소스' }));
+			await u.click(await screen.findByRole('option', { name: '토스 결제' }));
+			expect(await screen.findByText(pageOf(1))).toBeDefined();
+			await waitFor(() => expect(seen.at(-1)?.get('source_id')).toBe('7'));
+			expect(seen.at(-1)?.has('cursor')).toBe(false);
+			expect(button('이전').disabled).toBe(true);
+
+			await goNext();
+			await screen.findByText(pageOf(2));
+			fireEvent.change(screen.getByLabelText('받은 날짜 부터'), { target: { value: '2026-10-15' } });
+			expect(await screen.findByText(pageOf(1))).toBeDefined();
+			await waitFor(() => expect(seen.at(-1)?.get('received_after')).toBe(new Date(2026, 9, 15).toISOString()));
+			expect(seen.at(-1)?.has('cursor')).toBe(false);
+			expect(button('이전').disabled).toBe(true);
+		});
+
+		it('창 높이를 바꾸면 그 높이에 맞는 건수로 1쪽부터 다시 받는다', async () => {
+			renderApp('/app/events');
+			await screen.findByText('1 / 3쪽');
+			await goNext();
+			await screen.findByText('2 / 3쪽');
+			// (537 - 117) / 42 = 10건
+			window.innerHeight = 537;
+			window.dispatchEvent(new Event('resize'));
+			await waitFor(() => expect(seen.at(-1)?.get('limit')).toBe('10'));
+			expect(seen.at(-1)?.has('cursor')).toBe(false);
+			// 총 48건을 10건씩이면 5쪽
+			expect(await screen.findByText('1 / 5쪽')).toBeDefined();
+		});
+
+		it('프로젝트를 바꾸면 1쪽으로 돌아가고 앞 프로젝트의 커서를 싣지 않는다', async () => {
+			const other: URLSearchParams[] = [];
+			server.use(
+				http.get('/api/projects', () => HttpResponse.json({ data: [{ id: 10, user_id: 1, name: 'shop', suspended_at: null }, { id: 11, user_id: 1, name: 'blog', suspended_at: null }], next_cursor: null })),
+				http.get('/api/projects/11/sources', () => HttpResponse.json({ data: [], next_cursor: null })),
+				http.get('/api/projects/11/events', ({ request }) => {
+					other.push(new URL(request.url).searchParams);
+					return HttpResponse.json({ data: [], next_cursor: null, total: 0 });
+				})
+			);
+			renderApp('/app/events');
+			await screen.findByText(pageOf(1));
+			await goNext();
+			await screen.findByText(pageOf(2));
+			const u = user();
+			await u.click(screen.getByRole('combobox', { name: '프로젝트' }));
+			await u.click(await screen.findByRole('option', { name: 'blog' }));
+			await waitFor(() => expect(other).toHaveLength(1));
+			expect(other[0]!.has('cursor')).toBe(false);
+			expect(await screen.findByText('총 0건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+		});
+
+		it('쪽 위치는 URL에 남지 않고, 다시 열면 1쪽부터', async () => {
+			const { unmount } = renderApp('/app/events');
+			await screen.findByText(pageOf(1));
+			await goNext();
+			await screen.findByText(pageOf(2));
+			expect([...currentSearch().keys()]).toEqual([]);
+			unmount();
+
+			seen.length = 0;
+			renderApp('/app/events');
+			expect(await screen.findByText(/^1 \/ \d+쪽$/)).toBeDefined();
+			await waitFor(() => expect(seen.length).toBeGreaterThan(0));
+			expect(seen[0]!.has('cursor')).toBe(false);
+		});
+
+		it('처음 여는 오늘 하루 조회가 커서 쪽에도 실린다', async () => {
+			vi.useFakeTimers({ toFake: ['Date'] });
+			try {
+				vi.setSystemTime(new Date(2026, 9, 15, 12));
+				renderApp('/app/events');
+				await screen.findByText(pageOf(1));
+				await goNext();
+				await waitFor(() => expect(seen.some((q) => q.get('cursor') === '120')).toBe(true));
+				const first = seen.find((q) => !q.has('cursor'))!;
+				const second = seen.find((q) => q.get('cursor') === '120')!;
+				for (const q of [first, second]) {
+					expect(q.get('received_after')).toBe(new Date(2026, 9, 15).toISOString());
+					expect(q.get('received_before')).toBe(new Date(2026, 9, 16).toISOString());
+				}
+				expect((screen.getByLabelText('받은 날짜 부터') as HTMLInputElement).value).toBe('2026-10-15');
+				expect((screen.getByLabelText('받은 날짜 까지') as HTMLInputElement).value).toBe('2026-10-15');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('리플레이 뒤에는 현재 쪽만 다시 받는다', async () => {
+			server.use(
+				http.get('/api/projects/10/events/119', () => HttpResponse.json({ ...DETAIL, id: '119' })),
+				http.get('/api/projects/10/events/119/body', () => new HttpResponse('{}')),
+				http.post('/api/projects/10/events/119/replay', () => HttpResponse.json({ ...EVENTS[0], id: '123' }, { status: 201 }))
+			);
+			renderApp('/app/events');
+			await screen.findByText(pageOf(1));
+			await goNext();
+			await waitFor(() => expect(ids()).toEqual(['119']));
+			const u = user();
+			await u.click(bodyRows()[0]!);
+			const sheet = await screen.findByRole('dialog');
+			await within(sheet).findByText('이벤트 #119');
+			const before = seen.length;
+			await u.click(within(sheet).getByRole('button', { name: '리플레이' }));
+			await u.click(await screen.findByRole('button', { name: '다시 보내기' }));
+			expect(await screen.findByText('새 이벤트 #123로 다시 보냈습니다.')).toBeDefined();
+			await waitFor(() => expect(seen.length).toBeGreaterThan(before));
+			expect(seen.slice(before).map((q) => q.get('cursor'))).toEqual(['120']);
+			expect(screen.getByText(pageOf(2))).toBeDefined();
+		});
+
+		it('상세를 열고 닫아도 쪽이 그대로이고 URL에는 id만 붙었다 빠진다. 탭을 오가면 view가 붙었다 빠진다', async () => {
+			server.use(
+				http.get('/api/projects/10/events/119', () => HttpResponse.json({ ...DETAIL, id: '119' })),
+				http.get('/api/projects/10/events/119/body', () => new HttpResponse('{}'))
+			);
+			renderApp('/app/events');
+			await screen.findByText(pageOf(1));
+			await goNext();
+			await waitFor(() => expect(ids()).toEqual(['119']));
+			const u = user();
+			await u.click(bodyRows()[0]!);
+			const sheet = await screen.findByRole('dialog');
+			await waitFor(() => expect([...currentSearch().entries()]).toEqual([['id', '119']]));
+			await u.click(within(sheet).getByRole('button', { name: 'Close' }));
+			await waitFor(() => expect([...currentSearch().keys()]).toEqual([]));
+			expect(screen.getByText(pageOf(2))).toBeDefined();
+
+			await u.click(screen.getByRole('tab', { name: '거부된 요청' }));
+			await waitFor(() => expect([...currentSearch().entries()]).toEqual([['view', 'rejected']]));
+			// 거부 탭은 제 쪽 상태로 1쪽에서 시작한다
+			expect(await screen.findByText('서명 불일치')).toBeDefined();
+			expect(await screen.findByText('총 2건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+			await u.click(screen.getByRole('tab', { name: '받은 요청' }));
+			await waitFor(() => expect([...currentSearch().keys()]).toEqual([]));
+		});
+	});
+
+	describe('거부된 요청 탭: 한 쪽씩', () => {
+		// 1쪽 REJECTED 2건(next '50', total 51), cursor=50이면 1건·끝. 받은 쿼리를 기록한다
+		const seen: URLSearchParams[] = [];
+		const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+		const goNext = async () => {
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			await user().click(button('다음'));
+		};
+		beforeEach(() => {
+			seen.length = 0;
+			server.use(
+				http.get('/api/projects/10/rejected-requests', ({ request }) => {
+					const query = new URL(request.url).searchParams;
+					seen.push(query);
+					if (query.get('cursor') === '50') return HttpResponse.json({ data: [{ ...REJECTED[0]!, id: '49' }], next_cursor: null, total: null });
+					return HttpResponse.json({ data: REJECTED, next_cursor: '50', total: 21 });
+				})
+			);
+		});
+
+		it('다음은 cursor=50 한 요청만, 그 쪽 행만. URL은 view=rejected뿐. 이전은 1쪽, 사유를 바꾸면 1쪽. 이동마다 맨 위로', async () => {
+			const scrollTo = vi.spyOn(window, 'scrollTo');
+			try {
+				renderApp('/app/events?view=rejected');
+				expect(await screen.findByText('1 / 2쪽')).toBeDefined();
+				expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull();
+				await waitFor(() => expect(bodyRows()).toHaveLength(2));
+				expect(seen.every((q) => q.get('limit') === '20')).toBe(true);
+				const before = seen.length;
+				await goNext();
+				expect(await screen.findByText('2 / 2쪽')).toBeDefined();
+				await waitFor(() => expect(bodyRows()).toHaveLength(1));
+				expect(seen.slice(before).map((q) => q.get('cursor'))).toEqual(['50']);
+				expect(button('다음').disabled).toBe(true);
+				expect([...currentSearch().entries()]).toEqual([['view', 'rejected']]);
+				expect(scrollTo).toHaveBeenCalledTimes(1);
+
+				await user().click(button('이전'));
+				await waitFor(() => expect(bodyRows()).toHaveLength(2));
+				expect(screen.getByText('1 / 2쪽')).toBeDefined();
+				expect(scrollTo).toHaveBeenCalledTimes(2);
+
+				await goNext();
+				await screen.findByText(pageOf(2));
+				const u = user();
+				await u.click(screen.getByRole('combobox', { name: '사유' }));
+				await u.click(await screen.findByRole('option', { name: '연결 없음' }));
+				await waitFor(() => expect(seen.at(-1)?.get('reason')).toBe('no_connection'));
+				expect(seen.at(-1)?.has('cursor')).toBe(false);
+				expect(await screen.findByText('1 / 2쪽')).toBeDefined();
+				expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
+			} finally {
+				scrollTo.mockRestore();
+			}
+		});
+
+		it('프로젝트를 바꾸면 1쪽으로 돌아가고 앞 프로젝트의 커서를 싣지 않는다', async () => {
+			const other: URLSearchParams[] = [];
+			server.use(
+				http.get('/api/projects', () => HttpResponse.json({ data: [{ id: 10, user_id: 1, name: 'shop', suspended_at: null }, { id: 11, user_id: 1, name: 'blog', suspended_at: null }], next_cursor: null })),
+				http.get('/api/projects/11/sources', () => HttpResponse.json({ data: [], next_cursor: null })),
+				http.get('/api/projects/11/events', () => HttpResponse.json({ data: [], next_cursor: null, total: 0 })),
+				http.get('/api/projects/11/rejected-requests', ({ request }) => {
+					other.push(new URL(request.url).searchParams);
+					return HttpResponse.json({ data: [], next_cursor: null, total: 0 });
+				})
+			);
+			renderApp('/app/events?view=rejected');
+			await screen.findByText(pageOf(1));
+			await goNext();
+			await screen.findByText(pageOf(2));
+			const u = user();
+			await u.click(screen.getByRole('combobox', { name: '프로젝트' }));
+			await u.click(await screen.findByRole('option', { name: 'blog' }));
+			await waitFor(() => expect(other).toHaveLength(1));
+			expect(other[0]!.has('cursor')).toBe(false);
+			expect(await screen.findByText('총 0건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+		});
+	});
+
+	describe('거부된 요청 탭: 총 N건', () => {
+		const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+		it('필터 줄 오른쪽에 총 21건·1 / 2쪽. 0건이면 총 0건·1 / 1쪽·두 버튼 비활성', async () => {
+			server.use(http.get('/api/projects/10/rejected-requests', () => HttpResponse.json({ data: REJECTED, next_cursor: '50', total: 21 })));
+			const { unmount } = renderApp('/app/events?view=rejected');
+			expect(await screen.findByText('총 21건')).toBeDefined();
+			expect(screen.getByText('1 / 2쪽')).toBeDefined();
+			unmount();
+
+			server.use(http.get('/api/projects/10/rejected-requests', () => HttpResponse.json({ data: [], next_cursor: null, total: 0 })));
+			renderApp('/app/events?view=rejected');
+			expect(await screen.findByText('총 0건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+			expect(button('이전').disabled).toBe(true);
+			expect(button('다음').disabled).toBe(true);
+		});
+
+		it('총 건수는 1쪽을 받을 때만 바뀐다. 2쪽 동안 그대로, 1쪽에 오면 새 값, 사유를 바꾸면 그 사유의 값', async () => {
+			let total = 21;
+			server.use(
+				http.get('/api/projects/10/rejected-requests', ({ request }) => {
+					const query = new URL(request.url).searchParams;
+					if (query.get('cursor') === '50') return HttpResponse.json({ data: [{ ...REJECTED[0]!, id: '49' }], next_cursor: null, total: null });
+					if (query.has('reason')) return HttpResponse.json({ data: REJECTED.filter((r) => r.reason === query.get('reason')), next_cursor: null, total: 7 });
+					return HttpResponse.json({ data: REJECTED, next_cursor: '50', total });
+				})
+			);
+			renderApp('/app/events?view=rejected');
+			expect(await screen.findByText('총 21건')).toBeDefined();
+			const u = user();
+			// (a) 2쪽 동안 그대로
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			await u.click(button('다음'));
+			expect(await screen.findByText('2 / 2쪽')).toBeDefined();
+			await waitFor(() => expect(bodyRows()).toHaveLength(1));
+			expect(screen.getByText('총 21건')).toBeDefined();
+			// (b) 1쪽으로 돌아오면 다시 받은 값
+			total = 31;
+			await u.click(button('이전'));
+			expect(await screen.findByText('총 31건')).toBeDefined();
+			expect(screen.getByText('1 / 2쪽')).toBeDefined();
+			// (c) 사유를 바꾸면 그 사유의 값
+			await u.click(screen.getByRole('combobox', { name: '사유' }));
+			await u.click(await screen.findByRole('option', { name: '서명 불일치' }));
+			expect(await screen.findByText('총 7건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+		});
+	});
+
+	describe('받은 요청 탭: 총 N건', () => {
+		const firstPage = (total: number, next_cursor: string | null = null, data = EVENTS) => http.get('/api/projects/10/events', () => HttpResponse.json({ data, next_cursor, total }));
+		const button = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement;
+
+		it.each([
+			[48, '1 / 3쪽'],
+			[40, '1 / 2쪽'],
+			[1, '1 / 1쪽'],
+		])('총 %i건이면 %s. 1쪽 응답이 오기 전에는 총 N건이 없다', async (total, pages) => {
+			let open = () => undefined as void;
+			const gate = new Promise<void>((resolve) => (open = resolve));
+			server.use(
+				http.get('/api/projects/10/events', async () => {
+					await gate;
+					return HttpResponse.json({ data: EVENTS, next_cursor: total > 20 ? '120' : null, total });
+				})
+			);
+			renderApp('/app/events');
+			await screen.findByText('불러오는 중');
+			expect(screen.queryByText(/^총 .*건$/)).toBeNull();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+			open();
+			expect(await screen.findByText(`총 ${total}건`)).toBeDefined();
+			expect(screen.getByText(pages)).toBeDefined();
+		});
+
+		it('0건이면 총 0건, 1 / 1쪽, 두 버튼 모두 비활성, 빈 목록 안내', async () => {
+			server.use(firstPage(0, null, []));
+			renderApp('/app/events');
+			expect(await screen.findByText('총 0건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+			expect(button('이전').disabled).toBe(true);
+			expect(button('다음').disabled).toBe(true);
+			expect(screen.getByText('받은 이벤트가 없습니다. 소스 주소로 웹훅을 보내 보세요.')).toBeDefined();
+		});
+
+		it('M = max(ceil(total/20), 현재 쪽): total 20인데 다음 쪽이 있으면 쪽 번호를 따라간다', async () => {
+			server.use(
+				http.get('/api/projects/10/events', ({ request }) => {
+					const cursor = new URL(request.url).searchParams.get('cursor');
+					if (cursor === '120') return HttpResponse.json({ data: [{ ...EVENTS[0]!, id: '119' }], next_cursor: '119', total: null });
+					if (cursor === '119') return HttpResponse.json({ data: [{ ...EVENTS[0]!, id: '118' }], next_cursor: null, total: null });
+					return HttpResponse.json({ data: EVENTS, next_cursor: '120', total: 20 });
+				})
+			);
+			renderApp('/app/events');
+			expect(await screen.findByText('1 / 1쪽')).toBeDefined();
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			await user().click(button('다음'));
+			expect(await screen.findByText('2 / 2쪽')).toBeDefined();
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			await user().click(button('다음'));
+			expect(await screen.findByText('3 / 3쪽')).toBeDefined();
+			expect(screen.getByText('총 20건')).toBeDefined();
+		});
+
+		it('총 건수는 1쪽을 받을 때만 바뀐다. 2쪽·리플레이 동안 그대로, 1쪽에 오거나 다시 받거나 필터를 바꾸면 새 값', async () => {
+			let total = 48;
+			server.use(
+				http.get('/api/projects/10/events', ({ request }) => {
+					const query = new URL(request.url).searchParams;
+					if (query.get('cursor') === '120') return HttpResponse.json({ data: [{ ...EVENTS[0]!, id: '119' }], next_cursor: null, total: null });
+					if (query.has('source_id')) return HttpResponse.json({ data: [EVENTS[0]], next_cursor: null, total: 7 });
+					return HttpResponse.json({ data: EVENTS, next_cursor: '120', total });
+				}),
+				http.get('/api/projects/10/events/119', () => HttpResponse.json({ ...DETAIL, id: '119' })),
+				http.get('/api/projects/10/events/119/body', () => new HttpResponse('{}')),
+				http.post('/api/projects/10/events/119/replay', () => HttpResponse.json({ ...EVENTS[0], id: '124' }, { status: 201 })),
+				http.post('/api/projects/10/events/121/replay', () => HttpResponse.json({ ...EVENTS[0], id: '125' }, { status: 201 }))
+			);
+			renderApp('/app/events');
+			expect(await screen.findByText('총 48건')).toBeDefined();
+			const u = user();
+			// (a) 2쪽
+			await waitFor(() => expect(button('다음').disabled).toBe(false));
+			await u.click(button('다음'));
+			await screen.findByText('2 / 3쪽');
+			expect(screen.getByText('총 48건')).toBeDefined();
+			// (b) 2쪽에서 리플레이 → 목록을 다시 받는다(2쪽은 total null)
+			await waitFor(() => expect(bodyRows()).toHaveLength(1));
+			await u.click(bodyRows()[0]!);
+			let sheet = await screen.findByRole('dialog');
+			await within(sheet).findByText('이벤트 #119');
+			await u.click(within(sheet).getByRole('button', { name: '리플레이' }));
+			await u.click(await screen.findByRole('button', { name: '다시 보내기' }));
+			expect(await screen.findByText('새 이벤트 #124로 다시 보냈습니다.')).toBeDefined();
+			expect(screen.getByText('총 48건')).toBeDefined();
+			await u.click(within(sheet).getByRole('button', { name: 'Close' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			// (c) 1쪽으로 돌아오면 다시 받은 값
+			total = 52;
+			await u.click(button('이전'));
+			expect(await screen.findByText('총 52건')).toBeDefined();
+			// (d) 1쪽에서 리플레이로 다시 받는다
+			total = 56;
+			await u.click(bodyRows()[0]!);
+			sheet = await screen.findByRole('dialog');
+			await within(sheet).findByText('이벤트 #121');
+			await u.click(within(sheet).getByRole('button', { name: '리플레이' }));
+			await u.click(await screen.findByRole('button', { name: '다시 보내기' }));
+			expect(await screen.findByText('총 56건')).toBeDefined();
+			await u.click(within(sheet).getByRole('button', { name: 'Close' }));
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			// (e) 필터를 바꾸면 그 필터의 값
+			await u.click(screen.getByRole('combobox', { name: '소스' }));
+			await u.click(await screen.findByRole('option', { name: '토스 결제' }));
+			expect(await screen.findByText('총 7건')).toBeDefined();
+			expect(screen.getByText('1 / 1쪽')).toBeDefined();
+		});
+
+		it('필터 줄 오른쪽은 불러온 행 수가 아니라 총 N건이다', async () => {
+			server.use(firstPage(48, '120'));
+			renderApp('/app/events');
+			expect(await screen.findByText('총 48건')).toBeDefined();
+			expect(bodyRows()).toHaveLength(2);
+			expect(screen.queryByText('2건')).toBeNull();
+		});
+	});
+
+	it('프로젝트가 없으면 안내만 보이고 이벤트 목록을 요청하지 않으며 쪽 이동도 없다', async () => {
+		let asked = false;
+		server.use(
+			http.get('/api/projects', () => HttpResponse.json({ data: [], next_cursor: null })),
+			http.get('/api/projects/:id/events', () => {
+				asked = true;
+				return HttpResponse.json({ data: [], next_cursor: null, total: 0 });
+			})
+		);
 		renderApp('/app/events');
-		const more = await screen.findByRole('button', { name: '더 보기' });
-		await user().click(more);
-		await waitFor(() => expect(screen.queryByRole('button', { name: '더 보기' })).toBeNull());
-		expect(bodyRows()).toHaveLength(2);
+		expect(await screen.findByText('프로젝트를 먼저 만드세요.')).toBeDefined();
+		expect(asked).toBe(false);
+		expect(screen.queryByRole('button', { name: '다음' })).toBeNull();
 	});
 
 	it('처음에는 받은 날짜 두 칸을 오늘로 채우고 오늘 0시~내일 0시로 조회한다', async () => {
@@ -41,7 +544,7 @@ describe('EventsPage', () => {
 		server.use(
 			http.get('/api/projects/10/events', ({ request }) => {
 				seen.push(new URL(request.url).searchParams);
-				return HttpResponse.json({ data: [], next_cursor: null });
+				return HttpResponse.json({ data: [], next_cursor: null, total: 0 });
 			})
 		);
 		const now = new Date();
@@ -67,7 +570,7 @@ describe('EventsPage', () => {
 		server.use(
 			http.get('/api/projects/10/events', ({ request }) => {
 				seen.push(new URL(request.url).searchParams);
-				return HttpResponse.json({ data: [], next_cursor: null });
+				return HttpResponse.json({ data: [], next_cursor: null, total: 0 });
 			})
 		);
 		fireEvent.change(screen.getByLabelText('받은 날짜 부터'), { target: { value: '2026-10-15' } });
@@ -129,7 +632,7 @@ describe('EventsPage', () => {
 	});
 
 	it('소스 목록에 없는 소스 id는 #id로, 닫기를 누르면 상세가 닫힌다', async () => {
-		server.use(http.get('/api/projects/10/events', () => HttpResponse.json({ data: [{ ...EVENTS[0], source_id: 99 }], next_cursor: null })));
+		server.use(http.get('/api/projects/10/events', () => HttpResponse.json({ data: [{ ...EVENTS[0], source_id: 99 }], next_cursor: null, total: 1 })));
 		renderApp('/app/events?id=121');
 		expect(await screen.findByText('#99')).toBeDefined();
 		const sheet = await screen.findByRole('dialog');

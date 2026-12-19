@@ -7,6 +7,7 @@ import { type BulkRetryStatus, bulkRetry, type DeliveryFilter, listDeliveries } 
 import { listDestinations } from '@/api/destinations';
 import type { Delivery, DeliveryStatus } from '@/api/events';
 import { useProject } from '@/auth/project';
+import { Pager, useCursorPages, usePageSize } from '@/components/Pager';
 import { STATUS_LABEL, StatusTag } from '@/components/StatusTag';
 import { Time } from '@/components/Time';
 import { Button } from '@/components/ui/button';
@@ -25,33 +26,29 @@ export function DeliveriesPage() {
 	const { current } = useProject();
 	const [params, setParams] = useSearchParams();
 	const [filter, setFilter] = useState<DeliveryFilter>({ event_id: params.get('event_id') ?? undefined });
-	const [cursors, setCursors] = useState<string[]>([]);
 	const [bulkOpen, setBulkOpen] = useState(false);
 	const openId = params.get('id');
 
 	const projectId = current?.id ?? 0;
 	const enabled = current !== null;
+	// 한 쪽씩 본다. 한 쪽 건수는 창 높이에 맞추고, 필터(이벤트 칩 포함)·프로젝트·건수가 바뀌면 1쪽으로
+	const { ref: tableRef, size } = usePageSize();
+	const pager = useCursorPages(JSON.stringify([projectId, filter, size]));
 
 	const destinations = useQuery({ queryKey: ['destinations', projectId], queryFn: () => listDestinations(projectId), enabled });
-	const pages = useQuery({
-		queryKey: ['deliveries', projectId, filter, cursors],
-		queryFn: async () => {
-			const first = await listDeliveries(projectId, filter);
-			const rest = await Promise.all(cursors.map((cursor) => listDeliveries(projectId, { ...filter, cursor })));
-			return [first, ...rest];
-		},
-		enabled,
+	const page = useQuery({
+		queryKey: ['deliveries', projectId, filter, size, pager.cursor ?? null],
+		queryFn: () => listDeliveries(projectId, { ...filter, cursor: pager.cursor }, size ?? 0),
+		enabled: enabled && size !== null,
 		placeholderData: (previous) => previous,
 	});
-	const rows = pages.data?.flatMap((page) => page.data) ?? [];
-	const nextCursor = pages.data?.at(-1)?.next_cursor ?? null;
+	// 총 건수는 1쪽 응답에만 있다. 앞 쪽을 그대로 보여 주는 동안(placeholder)의 값은 기억하지 않는다
+	pager.remember(page.isPlaceholderData ? undefined : page.data);
+	const rows = page.data?.data ?? [];
 	const destinationName = (id: number | null) => (id === null ? '삭제된 목적지' : (destinations.data?.find((d) => d.id === id)?.name ?? `#${id}`));
 	const destinationItems = [{ value: null as number | null, label: '모든 목적지' }, ...(destinations.data?.map((d) => ({ value: d.id as number | null, label: d.name })) ?? [])];
 
-	const changeFilter = (next: DeliveryFilter) => {
-		setFilter(next);
-		setCursors([]);
-	};
+	const changeFilter = (next: DeliveryFilter) => setFilter(next);
 	const open = (id: string | null) => {
 		if (id === null) params.delete('id');
 		else params.set('id', id);
@@ -102,10 +99,10 @@ export function DeliveriesPage() {
 						이벤트 #{filter.event_id}의 전달만 ×
 					</Button>
 				)}
-				{pages.data && <span className="ml-auto text-[13px] text-muted-foreground">{rows.length.toLocaleString()}건</span>}
+				{pager.total !== null && <span className="ml-auto text-[13px] text-muted-foreground">총 {pager.total.toLocaleString()}건</span>}
 			</div>
 
-			<div className="mt-3 rounded-lg bg-card">
+			<div ref={tableRef} className="mt-3 rounded-lg bg-card">
 				<Table className="text-[13px]">
 					<TableHeader>
 						<TableRow className="hover:bg-transparent">
@@ -139,20 +136,14 @@ export function DeliveriesPage() {
 						{rows.length === 0 && (
 							<TableRow className="hover:bg-transparent">
 								<TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
-									{!current ? '프로젝트를 먼저 만드세요.' : pages.isPending ? '불러오는 중' : '전달이 없습니다. 소스가 웹훅을 받으면 연결된 목적지마다 전달이 생깁니다.'}
+									{!current ? '프로젝트를 먼저 만드세요.' : page.isPending ? '불러오는 중' : '전달이 없습니다. 소스가 웹훅을 받으면 연결된 목적지마다 전달이 생깁니다.'}
 								</TableCell>
 							</TableRow>
 						)}
 					</TableBody>
 				</Table>
 			</div>
-			{nextCursor && (
-				<div className="mt-4 text-center">
-					<Button variant="outline" onClick={() => setCursors([...cursors, nextCursor])} disabled={pages.isFetching}>
-						더 보기
-					</Button>
-				</div>
-			)}
+			{current && <Pager page={pager.page} size={size ?? 1} total={pager.total} nextCursor={page.data?.next_cursor ?? null} busy={page.isFetching} onPrev={pager.prev} onNext={pager.next} />}
 
 			{openId && current && <DeliverySheet projectId={projectId} id={openId} destinationName={destinationName} onClose={() => open(null)} />}
 			{current && <BulkRetryDialog open={bulkOpen} onOpenChange={setBulkOpen} projectId={projectId} destinationItems={destinationItems.slice(1)} />}

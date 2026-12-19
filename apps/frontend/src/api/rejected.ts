@@ -1,4 +1,4 @@
-import { api, type Page } from './client';
+import { api, type CountedPage } from './client';
 
 // 인그레스가 거부한 요청. 본문은 없다
 export type RejectionReason = 'payload_too_large' | 'project_suspended' | 'no_connection' | 'signature_missing' | 'signature_mismatch' | 'timestamp_out_of_range' | 'usage_exceeded';
@@ -15,4 +15,4 @@ export const REASON_LABEL: Record<RejectionReason, string> = {
 	usage_exceeded: '사용량 초과',
 };
 
-export const listRejected = async (projectId: number, filter: RejectedFilter) => (await api.get<Page<RejectedRequest>>(`/projects/${projectId}/rejected-requests`, { params: { limit: 50, ...filter } })).data;
+export const listRejected = async (projectId: number, filter: RejectedFilter, limit: number) => (await api.get<CountedPage<RejectedRequest>>(`/projects/${projectId}/rejected-requests`, { params: { limit, ...filter } })).data;

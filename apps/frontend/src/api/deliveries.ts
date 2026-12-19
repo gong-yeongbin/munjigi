@@ -1,4 +1,4 @@
-import { api, type Page } from './client';
+import { api, type CountedPage } from './client';
 import type { Delivery, DeliveryStatus } from './events';
 
 // 백엔드 DTO 그대로(snake_case). BigInt id는 문자열로 온다
@@ -30,7 +30,7 @@ export const TRIGGER_LABEL: Record<AttemptTrigger, string> = {
 
 const base = (projectId: number) => `/projects/${projectId}/deliveries`;
 
-export const listDeliveries = async (projectId: number, filter: DeliveryFilter) => (await api.get<Page<Delivery>>(base(projectId), { params: { limit: 50, ...filter } })).data;
+export const listDeliveries = async (projectId: number, filter: DeliveryFilter, limit: number) => (await api.get<CountedPage<Delivery>>(base(projectId), { params: { limit, ...filter } })).data;
 export const getDelivery = async (projectId: number, id: string) => (await api.get<DeliveryDetail>(`${base(projectId)}/${id}`)).data;
 export const retryDelivery = async (projectId: number, id: string) => (await api.post<Delivery>(`${base(projectId)}/${id}/retry`)).data;
 export const cancelDelivery = async (projectId: number, id: string) => (await api.post<Delivery>(`${base(projectId)}/${id}/cancel`)).data;

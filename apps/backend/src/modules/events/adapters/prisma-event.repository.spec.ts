@@ -51,6 +51,12 @@ describe('PrismaEventRepository (통합)', () => {
 		expect((await events.list(projectId, { received_after: new Date('2026-10-02T00:00:00Z'), received_before: new Date('2026-10-04T00:00:00Z') }, null, 100)).map((e) => e.id)).toEqual([ids[2], ids[1]]);
 	});
 
+	it('count — list와 같은 조건으로 그 project의 것만 센다', async () => {
+		expect(await events.count(projectId, {})).toBe(4);
+		expect(await events.count(projectId, { source_id: sourceId })).toBe(3);
+		expect(await events.count(projectId, { received_after: new Date('2026-10-02T00:00:00Z'), received_before: new Date('2026-10-04T00:00:00Z') })).toBe(2);
+	});
+
 	it('find — delivery를 같이, findBody — 바이트와 content_type. 타 project는 null', async () => {
 		const detail = await events.find(projectId, ids[0]!);
 		expect(detail).not.toHaveProperty('body');

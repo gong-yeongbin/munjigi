@@ -23,8 +23,14 @@ X-Hub-Signature-256: sha256=0000000000000000000000000000000000000000000000000000
 
 { "note": "틀린 서명" }
 
-### 거부된 요청 목록 — 최근 것부터. 사유·헤더·크기가 있고 본문은 없다 (소스당 분당 10건까지만 기록된다)
-GET {{baseUrl}}/projects/{{projectId}}/rejected-requests?limit=50
+### 거부된 요청 목록 — 최근 것부터. 사유·헤더·크기가 있고 본문은 없다. 첫 쪽이라 total이 숫자 (소스당 분당 10건까지만 기록된다)
+GET {{baseUrl}}/projects/{{projectId}}/rejected-requests?limit=1
+Authorization: Bearer {{token}}
+
+> {% client.global.set("rejectedCursor", response.body.next_cursor); %}
+
+### 거부된 요청 목록 — 다음 쪽. cursor가 있으면 세지 않아 total이 null (거부가 2건 이상일 때)
+GET {{baseUrl}}/projects/{{projectId}}/rejected-requests?limit=1&cursor={{rejectedCursor}}
 Authorization: Bearer {{token}}
 
 ### 거부된 요청 목록 — 사유로 거르기

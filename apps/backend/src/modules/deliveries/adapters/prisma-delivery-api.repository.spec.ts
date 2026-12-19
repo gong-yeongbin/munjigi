@@ -41,6 +41,12 @@ describe('PrismaDeliveryApiRepository (통합)', () => {
 		await create(otherProjectId, 'dead');
 		await prisma.delivery_attempt.create({ data: { delivery_id: failed.id, attempt_no: 1, trigger: 'initial', status_code: 503, duration_ms: 3 } });
 
+		// 건수는 list와 같은 조건. 다른 project의 dead는 세지 않는다
+		expect(await deliveries.count(projectId, {})).toBe(2);
+		expect(await deliveries.count(projectId, { status: 'dead' })).toBe(1);
+		expect(await deliveries.count(projectId, { destination_id: destinationA })).toBe(1);
+		expect(await deliveries.count(projectId, { event_id: failed.event_id })).toBe(1);
+
 		const all = await deliveries.list(projectId, {}, null, 100);
 		expect(all.map((d) => d.id)).toEqual([dead.id, failed.id]);
 		expect((await deliveries.list(projectId, {}, dead.id, 100)).map((d) => d.id)).toEqual([failed.id]);

@@ -46,8 +46,14 @@ X-Vendor: toss
 
 > {% client.global.set("eventId", response.body.id); %}
 
-### 이벤트 목록 — 최근 것부터, 본문 없이
-GET {{baseUrl}}/projects/{{projectId}}/events?limit=5
+### 이벤트 목록 — 최근 것부터, 본문 없이. 첫 쪽이라 total(같은 필터의 전체 건수)이 숫자. next_cursor를 eventCursor에 저장한다
+GET {{baseUrl}}/projects/{{projectId}}/events?limit=1
+Authorization: Bearer {{token}}
+
+> {% client.global.set("eventCursor", response.body.next_cursor); %}
+
+### 이벤트 목록 — 다음 쪽. cursor가 있으면 세지 않아 total이 null (이벤트가 2건 이상일 때)
+GET {{baseUrl}}/projects/{{projectId}}/events?limit=1&cursor={{eventCursor}}
 Authorization: Bearer {{token}}
 
 ### 이벤트 목록 — 소스와 기간으로 거른다

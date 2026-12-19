@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { type RejectedFilter, type RejectedRequest, type RejectionReason, listRejected, REASON_LABEL } from '@/api/rejected';
+import { Pager, useCursorPages, usePageSize } from '@/components/Pager';
 import { Time } from '@/components/Time';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -14,23 +15,20 @@ const REASONS = [{ value: null as RejectionReason | null, label: '모든 사유'
 // 인그레스가 거부한 요청. "왜 안 들어오지" 확인용. 행의 "헤더"를 누르면 받은 헤더가 펼쳐진다
 export function RejectedTable({ projectId, sourceOptions, sourceName }: Props) {
 	const [filter, setFilter] = useState<RejectedFilter>({});
-	const [cursors, setCursors] = useState<string[]>([]);
 	const [expanded, setExpanded] = useState<string | null>(null);
-	const pages = useQuery({
-		queryKey: ['rejected', projectId, filter, cursors],
-		queryFn: async () => {
-			const first = await listRejected(projectId, filter);
-			const rest = await Promise.all(cursors.map((cursor) => listRejected(projectId, { ...filter, cursor })));
-			return [first, ...rest];
-		},
+	// 한 쪽씩 본다. 한 쪽 건수는 창 높이에 맞추고, 필터·프로젝트·건수가 바뀌면 1쪽으로
+	const { ref: tableRef, size } = usePageSize();
+	const pager = useCursorPages(JSON.stringify([projectId, filter, size]));
+	const page = useQuery({
+		queryKey: ['rejected', projectId, filter, size, pager.cursor ?? null],
+		queryFn: () => listRejected(projectId, { ...filter, cursor: pager.cursor }, size ?? 0),
+		enabled: size !== null,
 		placeholderData: (previous) => previous,
 	});
-	const rows = pages.data?.flatMap((page) => page.data) ?? [];
-	const nextCursor = pages.data?.at(-1)?.next_cursor ?? null;
-	const changeFilter = (next: RejectedFilter) => {
-		setFilter(next);
-		setCursors([]);
-	};
+	// 총 건수는 1쪽 응답에만 있다. 앞 쪽을 그대로 보여 주는 동안(placeholder)의 값은 기억하지 않는다
+	pager.remember(page.isPlaceholderData ? undefined : page.data);
+	const rows = page.data?.data ?? [];
+	const changeFilter = (next: RejectedFilter) => setFilter(next);
 
 	return (
 		<div>
@@ -48,8 +46,9 @@ export function RejectedTable({ projectId, sourceOptions, sourceName }: Props) {
 						))}
 					</SelectContent>
 				</Select>
+				{pager.total !== null && <span className="ml-auto text-[13px] text-muted-foreground">총 {pager.total.toLocaleString()}건</span>}
 			</div>
-			<div className="mt-3 rounded-lg bg-card">
+			<div ref={tableRef} className="mt-3 rounded-lg bg-card">
 				<Table className="text-[13px]">
 					<TableHeader>
 						<TableRow className="hover:bg-transparent">
@@ -94,20 +93,14 @@ export function RejectedTable({ projectId, sourceOptions, sourceName }: Props) {
 						{rows.length === 0 && (
 							<TableRow className="hover:bg-transparent">
 								<TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-									{pages.isPending ? '불러오는 중' : '거부된 요청이 없습니다.'}
+									{page.isPending ? '불러오는 중' : '거부된 요청이 없습니다.'}
 								</TableCell>
 							</TableRow>
 						)}
 					</TableBody>
 				</Table>
 			</div>
-			{nextCursor && (
-				<div className="mt-4 text-center">
-					<Button variant="outline" onClick={() => setCursors([...cursors, nextCursor])} disabled={pages.isFetching}>
-						더 보기
-					</Button>
-				</div>
-			)}
+			<Pager page={pager.page} size={size ?? 1} total={pager.total} nextCursor={page.data?.next_cursor ?? null} busy={page.isFetching} onPrev={pager.prev} onNext={pager.next} />
 		</div>
 	);
 }

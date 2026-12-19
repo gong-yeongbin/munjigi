@@ -53,6 +53,12 @@ describe('PrismaRejectedRequestRepository (통합)', () => {
 		expect((await rejections.list(projectId, { source_id: sourceA, reason: 'no_connection' }, null, 100)).map((r) => r.reason)).toEqual(['no_connection']);
 	});
 
+	it('count — list와 같은 조건으로 그 project의 것만 센다', async () => {
+		expect(await rejections.count(projectId, {})).toBe(3);
+		expect(await rejections.count(projectId, { source_id: sourceA })).toBe(2);
+		expect(await rejections.count(projectId, { reason: 'signature_mismatch' })).toBe(2);
+	});
+
 	it('소스를 지워도 기록은 남고 source_id가 비워진다', async () => {
 		await prisma.source.delete({ where: { id: sourceB } });
 		const all = await rejections.list(projectId, {}, null, 100);

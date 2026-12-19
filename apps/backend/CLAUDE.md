@@ -80,6 +80,7 @@ RESTful하게 작성한다. 리소스는 URL, 행위는 HTTP 메서드로 표현
 
 - 단건은 Prisma 행 그대로. 래퍼 없음.
 - 목록은 `{ data: T[], next_cursor: string | null }`. next_cursor는 마지막 행의 id. 더 없으면 null.
+  이벤트·거부 기록·전달 목록만 `total: number | null`을 더한다(`CountedPage`). cursor 없는 첫 쪽에서만 같은 필터로 COUNT하고, cursor가 있으면 세지 않고 null.
 - 생성 201 + 행, 액션 POST 200 + 갱신된 행, 삭제 204 빈 본문.
 - BigInt id(event·delivery·attempt)는 문자열로 낸다. 전역 직렬화기가 `bigint → string` 처리한다.
   커서도 문자열.

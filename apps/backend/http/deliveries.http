@@ -4,11 +4,15 @@ Authorization: Bearer {{token}}
 
 > {% client.global.set("projectId", response.body.data[0].id); %}
 
-### 전달 목록 — 최근 것부터. 첫 건의 id를 deliveryId에 저장한다. 없으면 events.http의 웹훅 수신을 먼저 실행한다
-GET {{baseUrl}}/projects/{{projectId}}/deliveries?limit=5
+### 전달 목록 — 최근 것부터. 첫 쪽이라 total이 숫자. 첫 건의 id를 deliveryId에, next_cursor를 deliveryCursor에 저장한다. 없으면 events.http의 웹훅 수신을 먼저 실행한다
+GET {{baseUrl}}/projects/{{projectId}}/deliveries?limit=1
 Authorization: Bearer {{token}}
 
-> {% client.global.set("deliveryId", response.body.data[0].id); %}
+> {% client.global.set("deliveryId", response.body.data[0].id); client.global.set("deliveryCursor", response.body.next_cursor); %}
+
+### 전달 목록 — 다음 쪽. cursor가 있으면 세지 않아 total이 null (전달이 2건 이상일 때)
+GET {{baseUrl}}/projects/{{projectId}}/deliveries?limit=1&cursor={{deliveryCursor}}
+Authorization: Bearer {{token}}
 
 ### 전달 목록 — 상태로 거른다
 GET {{baseUrl}}/projects/{{projectId}}/deliveries?status=failed

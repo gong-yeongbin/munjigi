@@ -3,7 +3,7 @@ import type { event } from '@prisma/client';
 import type { DeliveryQueue, QueuedDelivery } from '@/modules/deliveries/ports/delivery.queue';
 import type { IngressCounters } from '@/modules/ingress/ports/ingress.counters';
 import { EventService } from './event.service';
-import type { EventRepository, NewReplay, ReplaySource } from './ports/event.repository';
+import type { EventFilter, EventRepository, NewReplay, ReplaySource } from './ports/event.repository';
 
 const PROJECT = 10;
 const NOW = new Date('2026-10-07T03:00:00Z');
@@ -31,9 +31,17 @@ class FakeEvents implements EventRepository {
 	rows = [row, { ...row, id: 119n, source_id: null }];
 	replay: ReplaySource | null = { event: original, source: { id: 7, connections: [{ id: 1, destination_id: 3, paused: false }] }, project: { user_id: 1, plan: 'pro', suspended: false } };
 	stored: NewReplay | null = null;
+	counted: [number, EventFilter][] = [];
 
-	list(projectId: number, filter: { source_id?: number }, cursor: bigint | null, take: number) {
-		return Promise.resolve(this.rows.filter((e) => e.project_id === projectId && (filter.source_id === undefined || e.source_id === filter.source_id) && (cursor === null || e.id < cursor)).slice(0, take));
+	list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number) {
+		return Promise.resolve(this.matching(projectId, filter).filter((e) => cursor === null || e.id < cursor).slice(0, take));
+	}
+	count(projectId: number, filter: EventFilter) {
+		this.counted.push([projectId, filter]);
+		return Promise.resolve(this.matching(projectId, filter).length);
+	}
+	private matching(projectId: number, filter: EventFilter) {
+		return this.rows.filter((e) => e.project_id === projectId && (filter.source_id === undefined || e.source_id === filter.source_id));
 	}
 	find(projectId: number, id: bigint) {
 		const found = this.rows.find((e) => e.project_id === projectId && e.id === id);
@@ -84,10 +92,14 @@ describe('EventService', () => {
 		service = new EventService(events, counters as unknown as IngressCounters, queue as unknown as DeliveryQueue);
 	});
 
-	it('list — 필터·커서를 넘기고 limit + 1로 다음 페이지를 판단한다', async () => {
-		expect(await service.list(PROJECT, { limit: 1 })).toEqual({ data: [row], next_cursor: '120' });
-		expect(await service.list(PROJECT, { limit: 1, cursor: 120 })).toEqual({ data: [{ ...row, id: 119n, source_id: null }], next_cursor: null });
-		expect(await service.list(PROJECT, { limit: 50, source_id: 7 })).toEqual({ data: [row], next_cursor: null });
+	it('list — 필터·커서를 넘기고 limit + 1로 다음 페이지를 판단한다. 총 건수는 cursor 없을 때만 같은 필터로 센다', async () => {
+		expect(await service.list(PROJECT, { limit: 1 })).toEqual({ data: [row], next_cursor: '120', total: 2 });
+		expect(events.counted).toEqual([[PROJECT, { source_id: undefined, received_after: undefined, received_before: undefined }]]);
+		expect(await service.list(PROJECT, { limit: 1, cursor: 120 })).toEqual({ data: [{ ...row, id: 119n, source_id: null }], next_cursor: null, total: null });
+		expect(events.counted).toHaveLength(1);
+		const after = new Date('2026-10-01T00:00:00Z');
+		expect(await service.list(PROJECT, { limit: 50, source_id: 7, received_after: after })).toEqual({ data: [row], next_cursor: null, total: 1 });
+		expect(events.counted[1]).toEqual([PROJECT, { source_id: 7, received_after: after, received_before: undefined }]);
 	});
 
 	it('get·body — 없거나 타 project면 404', async () => {

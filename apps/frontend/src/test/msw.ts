@@ -46,6 +46,8 @@ export const REJECTED: RejectedRequest[] = [
 ];
 
 const page = <T,>(data: T[], next_cursor: string | null = null) => HttpResponse.json({ data, next_cursor });
+// 이벤트·거부·전달 목록. 첫 쪽(cursor 없음)에는 total, 커서 쪽은 null
+const counted = <T,>(data: T[], next_cursor: string | null, cursor: string | null) => HttpResponse.json({ data, next_cursor, total: cursor === null ? data.length : null });
 
 export const handlers = [
 	http.get('/api/users/me', () => HttpResponse.json(ME)),
@@ -64,13 +66,14 @@ export const handlers = [
 		const url = new URL(request.url);
 		const cursor = url.searchParams.get('cursor');
 		const sourceId = url.searchParams.get('source_id');
-		if (cursor === '120') return page([]);
+		if (cursor === '120') return counted([], null, cursor);
 		const rows = sourceId ? EVENTS.filter((e) => String(e.source_id) === sourceId) : EVENTS;
-		return page(rows, sourceId ? null : '120');
+		return counted(rows, sourceId ? null : '120', cursor);
 	}),
 	http.get('/api/projects/10/rejected-requests', ({ request }) => {
-		const reason = new URL(request.url).searchParams.get('reason');
-		return page(reason ? REJECTED.filter((r) => r.reason === reason) : REJECTED);
+		const url = new URL(request.url);
+		const reason = url.searchParams.get('reason');
+		return counted(reason ? REJECTED.filter((r) => r.reason === reason) : REJECTED, null, url.searchParams.get('cursor'));
 	}),
 	http.get('/api/projects/10/destinations', () => page(DESTINATIONS)),
 	http.post('/api/projects/10/destinations', async ({ request }) => HttpResponse.json({ ...DESTINATIONS[0], id: 4, ...((await request.json()) as object) }, { status: 201 })),
@@ -91,11 +94,12 @@ export const handlers = [
 	http.delete('/api/projects/10/connections/:id', () => new HttpResponse(null, { status: 204 })),
 	http.get('/api/projects/10/deliveries', ({ request }) => {
 		const url = new URL(request.url);
-		if (url.searchParams.get('cursor') === '901') return page([]);
+		const cursor = url.searchParams.get('cursor');
+		if (cursor === '901') return counted([], null, cursor);
 		const status = url.searchParams.get('status');
 		const destination = url.searchParams.get('destination_id');
 		const rows = DETAIL.deliveries.filter((d) => (!status || d.status === status) && (!destination || String(d.destination_id) === destination));
-		return page(rows, status || destination ? null : '901');
+		return counted(rows, status || destination ? null : '901', cursor);
 	}),
 	http.get('/api/projects/10/deliveries/900', () => HttpResponse.json(DELIVERY_DETAIL)),
 	http.post('/api/projects/10/deliveries/900/retry', () => HttpResponse.json({ ...DETAIL.deliveries[0], status: 'pending' })),

@@ -27,6 +27,12 @@ window.ResizeObserver ??= class {
 	disconnect() {}
 };
 
+// jsdom의 window.scrollTo는 구현이 없어 오류를 찍는다. 목록 쪽을 넘길 때 부른다
+window.scrollTo = () => undefined;
+// 목록 한 쪽 건수는 창 높이로 정한다(usePageSize). jsdom은 표 윗변이 0이라 957px이면 (957 - 117) / 42 = 20건
+beforeEach(() => {
+	window.innerHeight = 957;
+});
 Element.prototype.scrollIntoView ??= () => undefined;
 Element.prototype.hasPointerCapture ??= () => false;
 Element.prototype.setPointerCapture ??= () => undefined;

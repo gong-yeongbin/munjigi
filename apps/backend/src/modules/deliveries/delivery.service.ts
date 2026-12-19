@@ -1,6 +1,6 @@
 import { ConflictException, HttpException, HttpStatus, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import type { delivery } from '@prisma/client';
-import { type ListQueryDto, type Page, toPage } from '@/common/http/pagination';
+import { type CountedPage, type ListQueryDto, toPage } from '@/common/http/pagination';
 import { INCLUDED_EVENTS } from '@/common/plan-limits';
 import { usagePeriod } from '@/modules/ingress/domain/usage-period';
 import { INGRESS_COUNTERS, type IngressCounters } from '@/modules/ingress/ports/ingress.counters';
@@ -22,10 +22,12 @@ export class DeliveryService {
 		@Inject(INGRESS_COUNTERS) private readonly counters: IngressCounters,
 	) {}
 
-	async list(projectId: number, query: ListQueryDto & Omit<DeliveryFilter, 'event_id'> & { event_id?: string }): Promise<Page<delivery>> {
+	async list(projectId: number, query: ListQueryDto & Omit<DeliveryFilter, 'event_id'> & { event_id?: string }): Promise<CountedPage<delivery>> {
 		const filter = { status: query.status, destination_id: query.destination_id, event_id: query.event_id === undefined ? undefined : BigInt(query.event_id) };
 		const cursor = query.cursor === undefined ? null : BigInt(query.cursor);
-		return toPage(await this.deliveries.list(projectId, filter, cursor, query.limit + 1), query.limit, (d) => d.id);
+		const page = toPage(await this.deliveries.list(projectId, filter, cursor, query.limit + 1), query.limit, (d) => d.id);
+		// 총 건수는 첫 쪽에서만 센다
+		return { ...page, total: cursor === null ? await this.deliveries.count(projectId, filter) : null };
 	}
 
 	async get(projectId: number, id: bigint): Promise<DeliveryDetail> {

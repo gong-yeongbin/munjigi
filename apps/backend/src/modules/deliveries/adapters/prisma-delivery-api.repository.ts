@@ -3,22 +3,28 @@ import type { delivery, Plan } from '@prisma/client';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import type { BulkRetryFilter, DeliveryApiRepository, DeliveryDetail, DeliveryFilter } from '../ports/delivery-api.repository';
 
+// 목록과 건수가 같은 조건을 쓴다. delivery에는 project_id가 없어 event로 거른다
+const where = (projectId: number, filter: DeliveryFilter) => ({
+	event: { project_id: projectId },
+	status: filter.status,
+	destination_id: filter.destination_id,
+	event_id: filter.event_id,
+});
+
 @Injectable()
 export class PrismaDeliveryApiRepository implements DeliveryApiRepository {
 	constructor(private readonly prisma: PrismaService) {}
 
 	list(projectId: number, filter: DeliveryFilter, cursor: bigint | null, take: number): Promise<delivery[]> {
 		return this.prisma.delivery.findMany({
-			where: {
-				event: { project_id: projectId },
-				status: filter.status,
-				destination_id: filter.destination_id,
-				event_id: filter.event_id,
-				...(cursor === null ? {} : { id: { lt: cursor } }),
-			},
+			where: { ...where(projectId, filter), ...(cursor === null ? {} : { id: { lt: cursor } }) },
 			orderBy: { id: 'desc' },
 			take,
 		});
+	}
+
+	count(projectId: number, filter: DeliveryFilter): Promise<number> {
+		return this.prisma.delivery.count({ where: where(projectId, filter) });
 	}
 
 	find(projectId: number, id: bigint): Promise<DeliveryDetail | null> {

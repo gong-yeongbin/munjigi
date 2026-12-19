@@ -86,4 +86,7 @@ export class EventPageDto {
 
 	@ApiProperty({ type: String, nullable: true, description: '다음 페이지 cursor. 없으면 null', example: '120' })
 	next_cursor: string | null;
+
+	@ApiProperty({ type: Number, nullable: true, description: '같은 필터의 전체 건수. cursor 없이 요청할 때만 세고, cursor가 있으면 null', example: 120 })
+	total: number | null;
 }

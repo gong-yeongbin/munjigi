@@ -9,6 +9,8 @@ export type BulkRetryFilter = { status: 'dead' | 'failed' | 'canceled' | 'held';
 export interface DeliveryApiRepository {
 	// id 내림차순. cursor가 있으면 그보다 작은 id부터 take개. 그 project의 것만 준다
 	list(projectId: number, filter: DeliveryFilter, cursor: bigint | null, take: number): Promise<delivery[]>;
+	// list와 같은 필터로 그 project의 건수
+	count(projectId: number, filter: DeliveryFilter): Promise<number>;
 	find(projectId: number, id: bigint): Promise<DeliveryDetail | null>;
 	// 보류(held)된 것을 다시 보낼 때 본다. held가 아니거나 없으면 null.
 	// paused는 연결이 아직 멈춰 있거나 project가 정지돼 있어 보내도 다시 보류된다는 뜻이다

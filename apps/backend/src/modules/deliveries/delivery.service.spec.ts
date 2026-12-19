@@ -33,7 +33,15 @@ class FakeDeliveries implements DeliveryApiRepository {
 		return this.rows.find((r) => r.project_id === projectId && r.id === id);
 	}
 	list(projectId: number, filter: DeliveryFilter, cursor: bigint | null, take: number) {
-		return Promise.resolve(this.rows.filter((r) => r.project_id === projectId && (filter.status === undefined || r.status === filter.status) && (filter.event_id === undefined || r.event_id === filter.event_id) && (cursor === null || r.id < cursor)).slice(0, take));
+		return Promise.resolve(this.matching(projectId, filter).filter((r) => cursor === null || r.id < cursor).slice(0, take));
+	}
+	counted: [number, DeliveryFilter][] = [];
+	count(projectId: number, filter: DeliveryFilter) {
+		this.counted.push([projectId, filter]);
+		return Promise.resolve(this.matching(projectId, filter).length);
+	}
+	private matching(projectId: number, filter: DeliveryFilter) {
+		return this.rows.filter((r) => r.project_id === projectId && (filter.status === undefined || r.status === filter.status) && (filter.event_id === undefined || r.event_id === filter.event_id));
 	}
 	find(projectId: number, id: bigint) {
 		const row = this.mine(projectId, id);
@@ -101,12 +109,19 @@ describe('DeliveryService', () => {
 		service = new DeliveryService(deliveries, queue as unknown as DeliveryQueue, counters as unknown as IngressCounters);
 	});
 
-	it('list — 필터(event_id는 BigInt로)·커서를 넘기고 limit + 1로 다음 페이지를 판단한다', async () => {
+	it('list — 필터(event_id는 BigInt로)·커서를 넘기고 limit + 1로 다음 페이지를 판단한다. 총 건수는 cursor 없을 때만 같은 필터로 센다', async () => {
 		const page = await service.list(PROJECT, { limit: 2 });
 		expect(page.data.map((d) => d.id)).toEqual([3n, 2n]);
 		expect(page.next_cursor).toBe('2');
-		expect((await service.list(PROJECT, { limit: 2, cursor: 2 })).data.map((d) => d.id)).toEqual([1n]);
-		expect((await service.list(PROJECT, { limit: 50, status: 'dead', event_id: '120' })).data.map((d) => d.id)).toEqual([3n]);
+		expect(page.total).toBe(3);
+		const next = await service.list(PROJECT, { limit: 2, cursor: 2 });
+		expect(next.data.map((d) => d.id)).toEqual([1n]);
+		expect(next.total).toBeNull();
+		expect(deliveries.counted).toHaveLength(1);
+		const filtered = await service.list(PROJECT, { limit: 50, status: 'dead', event_id: '120' });
+		expect(filtered.data.map((d) => d.id)).toEqual([3n]);
+		expect(filtered.total).toBe(1);
+		expect(deliveries.counted.at(-1)).toEqual([PROJECT, { status: 'dead', destination_id: undefined, event_id: 120n }]);
 		expect((await service.list(PROJECT, { limit: 50, event_id: '121' })).data).toEqual([]);
 	});
 

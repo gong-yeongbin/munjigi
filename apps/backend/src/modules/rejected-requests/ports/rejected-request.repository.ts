@@ -6,6 +6,8 @@ export type RejectedRequestFilter = { source_id?: number; reason?: RejectionReas
 export interface RejectedRequestRepository {
 	// id 내림차순. cursor가 있으면 그보다 작은 id부터 take개. 그 project의 것만 준다
 	list(projectId: number, filter: RejectedRequestFilter, cursor: bigint | null, take: number): Promise<rejected_request[]>;
+	// list와 같은 필터로 그 project의 건수
+	count(projectId: number, filter: RejectedRequestFilter): Promise<number>;
 }
 
 export const REJECTED_REQUEST_REPOSITORY = Symbol('RejectedRequestRepository');

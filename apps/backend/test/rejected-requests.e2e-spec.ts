@@ -49,6 +49,7 @@ describe('rejected-requests (e2e)', () => {
 		const page = await list('', owner);
 
 		expect(page.next_cursor).toBeNull();
+		expect(page.total).toBe(3);
 		expect(page.data.map((r) => [r.source_id, r.reason])).toEqual([
 			[lonely.id, 'no_connection'],
 			[signed.id, 'signature_missing'],
@@ -66,26 +67,40 @@ describe('rejected-requests (e2e)', () => {
 		expect((await list()).data).toHaveLength(3);
 	});
 
-	it('source_id·reason으로 거른다. 모르는 reason은 400', async () => {
-		expect((await list(`?source_id=${signed.id}`)).data.map((r) => r.reason)).toEqual(['signature_missing', 'signature_mismatch']);
-		expect((await list('?reason=no_connection')).data.map((r) => r.source_id)).toEqual([lonely.id]);
-		expect((await list(`?source_id=${lonely.id}&reason=signature_mismatch`)).data).toEqual([]);
+	it('source_id·reason으로 거른다. 총 건수도 같은 필터로 센다. 모르는 reason은 400', async () => {
+		const bySource = await list(`?source_id=${signed.id}`);
+		expect(bySource.data.map((r) => r.reason)).toEqual(['signature_missing', 'signature_mismatch']);
+		expect(bySource.total).toBe(2);
+		const byReason = await list('?reason=no_connection');
+		expect(byReason.data.map((r) => r.source_id)).toEqual([lonely.id]);
+		expect(byReason.total).toBe(1);
+		expect(await list(`?source_id=${lonely.id}&reason=signature_mismatch`)).toEqual({ data: [], next_cursor: null, total: 0 });
 
 		const bad = await t.http().get(path(projectId, '?reason=whatever')).set(auth(owner)).expect(400);
 		expect(errorOf(bad)).toMatchObject({ code: 'validation_failed', details: [{ field: 'reason' }] });
 	});
 
-	it('목록 커서로 두 페이지 순회 후 next_cursor null', async () => {
+	it('목록 커서로 두 페이지 순회 후 next_cursor null. 총 건수는 첫 쪽에만 있고 커서 쪽은 null', async () => {
 		const first = await list('?limit=2');
 		const second = await list(`?limit=2&cursor=${first.next_cursor}`);
 
 		expect([...first.data, ...second.data].map((r) => r.reason)).toEqual(['no_connection', 'signature_missing', 'signature_mismatch']);
 		expect(second.next_cursor).toBeNull();
+		expect(first.total).toBe(3);
+		expect(second.data).toHaveLength(1);
+		expect(second.total).toBeNull();
+	});
+
+	it('Swagger 목록 응답에 total(nullable)이 있다', async () => {
+		const schemas = ((await t.http().get('/docs-json').expect(200)).body as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }).components.schemas;
+		const properties = schemas.RejectedRequestPageDto!.properties;
+		expect(Object.keys(properties)).toEqual(['data', 'next_cursor', 'total']);
+		expect(properties.total).toMatchObject({ type: 'number', nullable: true });
 	});
 
 	it('다른 project에서는 보이지 않고, 남의 project는 404, 토큰이 없으면 401', async () => {
 		const other = (await t.http().get(path(otherProjectId)).set(auth(owner)).expect(200)).body as RejectedRequestPageDto;
-		expect(other).toEqual({ data: [], next_cursor: null });
+		expect(other).toEqual({ data: [], next_cursor: null, total: 0 });
 
 		await t.http().get(path(projectId)).set(auth(outsider)).expect(404);
 		await t.http().get(path(projectId)).expect(401);

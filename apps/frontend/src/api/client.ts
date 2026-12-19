@@ -20,6 +20,9 @@ api.interceptors.response.use(undefined, (error: unknown) => {
 });
 
 export type Page<T> = { data: T[]; next_cursor: string | null };
+// 이벤트·거부·전달 목록. 첫 쪽(cursor 없음)에만 전체 건수가 오고 다음 쪽은 null
+export type CountedPage<T> = Page<T> & { total: number | null };
+
 // 백엔드 오류 본문 { code, message }
 export type ErrorBody = { code: string; message: string };
 

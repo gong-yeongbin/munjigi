@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { type Event, type EventFilter, listEvents, listSources } from '@/api/events';
 import { useProject } from '@/auth/project';
+import { Pager, useCursorPages, usePageSize } from '@/components/Pager';
 import { Time } from '@/components/Time';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -32,33 +32,28 @@ export function EventsPage() {
 	// 처음 열면 받은 시각을 오늘 하루로 채운다
 	const [initialDay] = useState(today);
 	const [filter, setFilter] = useState<EventFilter>({ received_after: dayStart(initialDay), received_before: dayStart(initialDay, 1) });
-	// "더 보기"로 이어 붙인 페이지들
-	const [cursors, setCursors] = useState<string[]>([]);
 	const openId = params.get('id');
 	const view = params.get('view') === 'rejected' ? 'rejected' : 'received';
 
 	const projectId = current?.id ?? 0;
 	const enabled = current !== null;
+	// 한 쪽씩 본다. 한 쪽 건수는 창 높이에 맞추고, 필터·프로젝트·건수가 바뀌면 1쪽으로
+	const { ref: tableRef, size } = usePageSize();
+	const pager = useCursorPages(JSON.stringify([projectId, filter, size]));
 
 	const sources = useQuery({ queryKey: ['sources', projectId], queryFn: () => listSources(projectId), enabled });
-	const pages = useQuery({
-		queryKey: ['events', projectId, filter, cursors],
-		queryFn: async () => {
-			const first = await listEvents(projectId, filter);
-			const rest = await Promise.all(cursors.map((cursor) => listEvents(projectId, { ...filter, cursor })));
-			return [first, ...rest];
-		},
-		enabled,
+	const page = useQuery({
+		queryKey: ['events', projectId, filter, size, pager.cursor ?? null],
+		queryFn: () => listEvents(projectId, { ...filter, cursor: pager.cursor }, size ?? 0),
+		enabled: enabled && size !== null,
 		placeholderData: (previous) => previous,
 	});
-	const rows = pages.data?.flatMap((page) => page.data) ?? [];
-	const nextCursor = pages.data?.at(-1)?.next_cursor ?? null;
+	// 총 건수는 1쪽 응답에만 있다. 앞 쪽을 그대로 보여 주는 동안(placeholder)의 값은 기억하지 않는다
+	pager.remember(page.isPlaceholderData ? undefined : page.data);
+	const rows = page.data?.data ?? [];
 	const sourceName = (id: number | null) => (id === null ? '삭제된 소스' : (sources.data?.find((s) => s.id === id)?.name ?? `#${id}`));
 
-	const changeFilter = (next: EventFilter) => {
-		setFilter(next);
-		setCursors([]);
-	};
+	const changeFilter = (next: EventFilter) => setFilter(next);
 	const open = (id: string | null) => {
 		if (id === null) params.delete('id');
 		else params.set('id', id);
@@ -92,10 +87,10 @@ export function EventsPage() {
 						<Input type="date" aria-label="받은 날짜 부터" className="w-40" defaultValue={initialDay} onChange={(e) => changeFilter({ ...filter, received_after: dayStart(e.target.value) })} />
 						<span className="text-muted-foreground">~</span>
 						<Input type="date" aria-label="받은 날짜 까지" className="w-40" defaultValue={initialDay} onChange={(e) => changeFilter({ ...filter, received_before: dayStart(e.target.value, 1) })} />
-						{pages.data && <span className="ml-auto text-[13px] text-muted-foreground">{rows.length.toLocaleString()}건</span>}
+						{pager.total !== null && <span className="ml-auto text-[13px] text-muted-foreground">총 {pager.total.toLocaleString()}건</span>}
 					</div>
 
-					<div className="mt-3 rounded-lg bg-card">
+					<div ref={tableRef} className="mt-3 rounded-lg bg-card">
 						<Table className="text-[13px]">
 							<TableHeader>
 								<TableRow className="hover:bg-transparent">
@@ -126,20 +121,14 @@ export function EventsPage() {
 								{rows.length === 0 && (
 									<TableRow className="hover:bg-transparent">
 										<TableCell colSpan={6} className="h-24 text-center text-muted-foreground">
-											{!current ? '프로젝트를 먼저 만드세요.' : pages.isPending ? '불러오는 중' : '받은 이벤트가 없습니다. 소스 주소로 웹훅을 보내 보세요.'}
+											{!current ? '프로젝트를 먼저 만드세요.' : page.isPending ? '불러오는 중' : '받은 이벤트가 없습니다. 소스 주소로 웹훅을 보내 보세요.'}
 										</TableCell>
 									</TableRow>
 								)}
 							</TableBody>
 						</Table>
 					</div>
-					{nextCursor && (
-						<div className="mt-4 text-center">
-							<Button variant="outline" onClick={() => setCursors([...cursors, nextCursor])} disabled={pages.isFetching}>
-								더 보기
-							</Button>
-						</div>
-					)}
+					{current && <Pager page={pager.page} size={size ?? 1} total={pager.total} nextCursor={page.data?.next_cursor ?? null} busy={page.isFetching} onPrev={pager.prev} onNext={pager.next} />}
 
 					{openId && current && <EventSheet projectId={projectId} id={openId} sourceName={sourceName} onClose={() => open(null)} />}
 				</>

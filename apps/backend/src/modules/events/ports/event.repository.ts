@@ -30,6 +30,8 @@ export type NewReplay = {
 export interface EventRepository {
 	// id 내림차순. cursor가 있으면 그보다 작은 id부터 take개. 그 project의 것만 준다
 	list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number): Promise<EventRow[]>;
+	// list와 같은 필터로 그 project의 건수
+	count(projectId: number, filter: EventFilter): Promise<number>;
 	find(projectId: number, id: bigint): Promise<EventDetail | null>;
 	findBody(projectId: number, id: bigint): Promise<{ body: Buffer; content_type: string | null } | null>;
 	findForReplay(projectId: number, id: bigint): Promise<ReplaySource | null>;

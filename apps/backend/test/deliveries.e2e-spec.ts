@@ -65,16 +65,24 @@ describe('deliveries (e2e)', () => {
 			await delivery({ status: 'succeeded', attempt: 1, destination_id: destinationB });
 		});
 
-		it('목록을 최근 것부터 준다. status·destination_id·event_id로 거른다.', async () => {
+		it('목록을 최근 것부터 준다. status·destination_id·event_id로 거르고 총 건수도 같은 필터로 센다.', async () => {
 			const page = await list('', owner);
 			expect(page.data.map((d) => d.status)).toEqual(['succeeded', 'failed']);
+			expect(page.total).toBe(2);
 			expect(typeof page.data[0]!.id).toBe('string');
 			expect(page.data[1]).toMatchObject({ id: failed.toString(), status: 'failed', attempt: 2, destination_id: destinationA, connection_id: connectionA, next_attempt_at: '2026-10-02T00:10:00.000Z' });
 			expect(page.data[1]).not.toHaveProperty('attempts');
 
-			expect((await list('?status=failed')).data.map((d) => d.id)).toEqual([failed.toString()]);
-			expect((await list(`?destination_id=${destinationB}`)).data.map((d) => d.status)).toEqual(['succeeded']);
-			expect((await list(`?event_id=${(await row(failed)).event_id}`)).data.map((d) => d.id)).toEqual([failed.toString()]);
+			const byStatus = await list('?status=failed');
+			expect(byStatus.data.map((d) => d.id)).toEqual([failed.toString()]);
+			expect(byStatus.total).toBe(1);
+			const byDestination = await list(`?destination_id=${destinationB}`);
+			expect(byDestination.data.map((d) => d.status)).toEqual(['succeeded']);
+			expect(byDestination.total).toBe(1);
+			const byEvent = await list(`?event_id=${(await row(failed)).event_id}`);
+			expect(byEvent.data.map((d) => d.id)).toEqual([failed.toString()]);
+			expect(byEvent.total).toBe(1);
+			expect(await list('?status=dead')).toEqual({ data: [], next_cursor: null, total: 0 });
 			expect(errorOf(await t.http().get(path(projectId, '?status=lost')).set(auth(owner)).expect(400))).toMatchObject({ code: 'validation_failed', details: [{ field: 'status' }] });
 		});
 
@@ -88,18 +96,35 @@ describe('deliveries (e2e)', () => {
 			expect(typeof detail.attempts[0]!.id).toBe('string');
 		});
 
-		it('목록 커서로 두 페이지 순회 후 next_cursor null', async () => {
+		it('목록 커서로 두 페이지 순회 후 next_cursor null. 총 건수는 첫 쪽에만 있고 커서 쪽은 null', async () => {
 			const first = await list('?limit=1');
 			expect(first.next_cursor).not.toBeNull();
+			expect(first.total).toBe(2);
 			const second = await list(`?limit=1&cursor=${first.next_cursor}`);
 			expect([...first.data, ...second.data].map((d) => d.status)).toEqual(['succeeded', 'failed']);
 			expect(second.next_cursor).toBeNull();
+			expect(second.total).toBeNull();
+		});
+
+		it('Swagger 목록 응답에 total(nullable)이 있다', async () => {
+			const schemas = ((await t.http().get('/docs-json').expect(200)).body as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }).components.schemas;
+			const properties = schemas.DeliveryPageDto!.properties;
+			expect(Object.keys(properties)).toEqual(['data', 'next_cursor', 'total']);
+			expect(properties.total).toMatchObject({ type: 'number', nullable: true });
+		});
+
+		it('이벤트·거부·전달이 아닌 목록 API에는 total이 없다', async () => {
+			for (const url of ['/projects', `/projects/${projectId}/sources`, `/projects/${projectId}/destinations`, `/projects/${projectId}/connections`]) {
+				expect(Object.keys((await t.http().get(url).set(auth(owner)).expect(200)).body as object)).toEqual(['data', 'next_cursor']);
+			}
 		});
 
 		it('다른 project의 delivery는 404, 남의 project는 404, 토큰이 없으면 401, id 모양이 틀리면 400', async () => {
 			const other = await delivery({}, otherProjectId);
 			expect(errorOf(await t.http().get(path(projectId, `/${other.id}`)).set(auth(owner)).expect(404)).code).toBe('delivery_not_found');
-			expect((await t.http().get(path(otherProjectId)).set(auth(owner)).expect(200)).body).toMatchObject({ data: [{ id: other.id.toString() }] });
+			expect((await t.http().get(path(otherProjectId)).set(auth(owner)).expect(200)).body).toMatchObject({ data: [{ id: other.id.toString() }], total: 1 });
+			// 다른 project의 delivery는 이 project 총 건수에 들어가지 않는다
+			expect((await list()).total).toBe(2);
 			await t.http().get(path(projectId)).set(auth(outsider)).expect(404);
 			await t.http().get(path(projectId)).expect(401);
 			await t.http().get(path(projectId, '/abc')).set(auth(owner)).expect(400);

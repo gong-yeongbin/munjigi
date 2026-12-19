@@ -1,4 +1,4 @@
-import { api, type Page } from './client';
+import { api, type CountedPage } from './client';
 
 // 소스 타입·목록은 sources.ts가 주인이다. 이벤트 화면이 소스 이름을 붙일 때 쓴다
 export { listSources, type Source } from './sources';
@@ -38,7 +38,7 @@ export type EventFilter = { source_id?: number; received_after?: string; receive
 
 const base = (projectId: number) => `/projects/${projectId}`;
 
-export const listEvents = async (projectId: number, filter: EventFilter) => (await api.get<Page<Event>>(`${base(projectId)}/events`, { params: { limit: 50, ...filter } })).data;
+export const listEvents = async (projectId: number, filter: EventFilter, limit: number) => (await api.get<CountedPage<Event>>(`${base(projectId)}/events`, { params: { limit, ...filter } })).data;
 export const getEvent = async (projectId: number, id: string) => (await api.get<EventDetail>(`${base(projectId)}/events/${id}`)).data;
 // 본문은 받은 바이트 그대로. 글자로 보여준다
 export const getEventBody = async (projectId: number, id: string) => (await api.get<string>(`${base(projectId)}/events/${id}/body`, { responseType: 'text', transformResponse: (v: string) => v })).data;
