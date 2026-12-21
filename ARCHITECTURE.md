@@ -21,7 +21,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 
 데이터 저장소
 
-- PostgreSQL. API 와 전달 워커가 Prisma 로 쓴다(`DATABASE_URL`). 스키마와 마이그레이션은 `apps/backend/prisma/`.
+- PostgreSQL. API 와 전달 워커가 Prisma 로 쓴다(`DATABASE_URL`). 스키마와 마이그레이션은 `apps/backend/prisma/`. 테이블 명세는 [`DATABASE.md`](DATABASE.md).
 - Valkey. 인그레스 사용량 카운터, 전달 큐(스트림), 목적지 보호 상태를 둔다(`REDIS_URL`). API 와 전달 워커가 같이 쓴다.
 
 환경변수
