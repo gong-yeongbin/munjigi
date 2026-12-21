@@ -3,13 +3,11 @@ import { cn } from 'cn';
 import { useEffect } from 'react';
 import { Link, Navigate, useParams } from 'react-router';
 import { CHAPTERS, type Chapter, sectionsOf } from './chapters';
-import { useScope } from '@/config';
 import { PublicLayout } from '@/layout/PublicLayout';
 
-// /docs와 없는 장은 첫 장으로 보낸다. 대시보드가 아직 닫혀 있으면 따라 할 수 없다는 안내를 위에 둔다
+// /docs와 없는 장은 첫 장으로 보낸다
 export function DocsPage() {
 	const { chapter } = useParams();
-	const scope = useScope();
 	const index = CHAPTERS.findIndex((item) => item.slug === chapter);
 	const current = CHAPTERS[index];
 
@@ -25,8 +23,6 @@ export function DocsPage() {
 		<PublicLayout>
 			<section className="wrap pt-[110px] pb-[160px]">
 				<p className="text-[40px] font-bold tracking-tight">문서</p>
-				{scope !== 'all' && <p className="mt-6 rounded-lg bg-paper-2 px-6 py-4 text-[15px]">대시보드는 아직 준비 중입니다. 이 문서는 대시보드가 열렸을 때의 사용 방법을 미리 안내합니다.</p>}
-
 				{/* 좁은 화면(1280px 미만)에서는 오른쪽 열을 접고 본문 폭을 지킨다 */}
 				<div className="mt-12 grid grid-cols-[220px_minmax(0,1fr)] items-start gap-14 xl:grid-cols-[220px_minmax(0,1fr)_200px]">
 					{/* 지금 장은 칸으로 표시하고 무엇을 다루는지 한 줄을 붙인다. 스크롤해도 따라온다 */}

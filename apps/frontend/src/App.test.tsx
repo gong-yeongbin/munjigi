@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { App } from './App';
-import { setToken } from './auth/token';
 import { renderApp, withQuery } from './test/render';
 
 describe('App', () => {
@@ -10,7 +9,7 @@ describe('App', () => {
 		localStorage.clear();
 		render(withQuery(
 			<MemoryRouter initialEntries={['/']}>
-				<App scope="all" />
+				<App />
 			</MemoryRouter>)
 		);
 		expect(screen.getByRole('heading', { level: 1, name: /웹훅을 안전하게 받아/ })).toBeDefined();
@@ -20,7 +19,7 @@ describe('App', () => {
 		localStorage.clear();
 		render(withQuery(
 			<MemoryRouter initialEntries={['/login']}>
-				<App scope="all" />
+				<App />
 			</MemoryRouter>)
 		);
 		expect(screen.getByRole('button', { name: /Google 계정으로 로그인/ })).toBeDefined();
@@ -30,7 +29,7 @@ describe('App', () => {
 		localStorage.clear();
 		render(withQuery(
 			<MemoryRouter initialEntries={['/developers']}>
-				<App scope="all" />
+				<App />
 			</MemoryRouter>)
 		);
 		expect(screen.getByText('준비 중입니다.')).toBeDefined();
@@ -61,19 +60,5 @@ describe('canonical', () => {
 		renderApp('/');
 		await userEvent.click(within(screen.getByRole('banner')).getByRole('link', { name: '요금' }));
 		expect(canonicals()).toEqual(['https://www.munjigi.dev/pricing']);
-	});
-
-	it('landing 범위에서 닫힌 경로는 / 로 바뀐 뒤 / 를 가리킨다', () => {
-		renderApp('/pricing', { scope: 'landing' });
-		expect(screen.getByRole('heading', { level: 1, name: /웹훅을 안전하게 받아/ })).toBeDefined();
-		expect(canonicals()).toEqual(['https://www.munjigi.dev/']);
-	});
-
-	it('admin 범위는 내 정보를 읽는 동안 아무것도 그리지 않고, 읽은 뒤 하나', async () => {
-		setToken('jwt');
-		renderApp('/', { scope: 'admin' });
-		expect(canonicals()).toEqual([]);
-		expect(await screen.findByRole('heading', { level: 1, name: /웹훅을 안전하게 받아/ })).toBeDefined();
-		expect(canonicals()).toEqual(['https://www.munjigi.dev/']);
 	});
 });

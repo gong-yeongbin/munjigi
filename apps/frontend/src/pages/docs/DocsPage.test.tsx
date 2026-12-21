@@ -110,15 +110,6 @@ describe('DocsPage', () => {
 		expect(within(screen.getByRole('article')).getByRole('link', { name: '요금' }).getAttribute('href')).toBe('/pricing');
 	});
 
-	it('대시보드가 닫힌 범위(login)에서는 준비 중 안내를 보여 주고, 전부 연 범위에서는 없다', () => {
-		const { unmount } = renderApp('/docs/start', { scope: 'login' });
-		expect(screen.getByText(/대시보드는 아직 준비 중입니다/)).toBeDefined();
-		unmount();
-
-		renderApp('/docs/start');
-		expect(screen.queryByText(/대시보드는 아직 준비 중입니다/)).toBeNull();
-	});
-
 	it('장마다 주소가 겹치지 않는다', () => {
 		expect(new Set(CHAPTERS.map((c) => c.slug)).size).toBe(CHAPTERS.length);
 	});

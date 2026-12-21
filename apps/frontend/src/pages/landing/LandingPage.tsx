@@ -1,11 +1,10 @@
 import { cn } from 'cn';
 import { type ReactNode, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { useScope } from '@/config';
 import { StatusTag } from '@/components/StatusTag';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { PublicLayout, useWaiting } from '@/layout/PublicLayout';
+import { PublicLayout } from '@/layout/PublicLayout';
 import { EventsFragment, Panel } from './fragments';
 
 // 설명 대신 실제 화면 조각이 일한다(context-notes "프론트 스타일 교체" 절).
@@ -21,7 +20,6 @@ export function LandingPage() {
 }
 
 function Hero() {
-	const landingOnly = useWaiting();
 	return (
 		<section className="overflow-hidden">
 			<div className="wrap relative min-h-[clamp(640px,90svh,900px)] pt-[110px]">
@@ -32,15 +30,9 @@ function Hero() {
 						끝까지 전달합니다
 					</h1>
 					<p className="mt-7 max-w-[40ch] text-lg leading-relaxed text-ink-muted">외부 서비스가 보내는 웹훅을 munjigi가 먼저 받아 저장하고, 내 서버가 응답하지 않으면 자동으로 재시도합니다. 모든 요청이 기록되고 언제든 다시 보낼 수 있습니다.</p>
-					{landingOnly ? (
-						<span aria-disabled className={cn(buttonVariants({ size: 'lg' }), 'mt-8 pointer-events-none opacity-60')}>
-							준비 중
-						</span>
-					) : (
-						<Link to="/login" className={cn(buttonVariants({ size: 'lg' }), 'mt-8')}>
-							무료로 시작하기
-						</Link>
-					)}
+					<Link to="/login" className={cn(buttonVariants({ size: 'lg' }), 'mt-8')}>
+						무료로 시작하기
+					</Link>
 				</div>
 				{/* 무대. clip-path가 자식도 자르므로 화면 조각은 깎인 모서리 아래에 둔다. 글과 같은 wrap 기준으로 38%에서 시작해 내용의 오른쪽 선에서 끝나고, 아래로 넘친 40px은 section이 자른다 */}
 				<div className="hero-stage absolute top-[440px] right-12 bottom-[-40px] left-[38%] bg-primary">
@@ -168,8 +160,6 @@ function Features() {
 
 // 제목·설명 아래 폼 카드, 전부 가운데 정렬. 섹션 높이는 내용 + 위아래 160px
 function Cta() {
-	const scope = useScope();
-	const landingOnly = useWaiting();
 	const navigate = useNavigate();
 	const [name, setName] = useState('shop');
 	return (
@@ -180,7 +170,7 @@ function Cta() {
 						프로젝트 하나로 시작합니다
 					</p>
 					<p className="mt-6 text-[17px] text-paper/80">
-						{scope === 'landing' ? '곧 열립니다. 오픈 후에는 구글 계정으로 바로 로그인할 수 있습니다.' : landingOnly ? '로그인되었습니다. 대시보드가 열리면 이 계정으로 바로 이용할 수 있습니다.' : '구글 계정으로 로그인하면 바로 시작할 수 있습니다. 카드 등록은 필요 없습니다.'}
+						구글 계정으로 로그인하면 바로 시작할 수 있습니다. 카드 등록은 필요 없습니다.
 					</p>
 				</div>
 				<form
@@ -196,8 +186,8 @@ function Cta() {
 						이름
 					</label>
 					<Input id="landing-project-name" value={name} onChange={(e) => setName(e.target.value)} className="mt-1.5 h-9" />
-					<Button type="submit" size="lg" className="mt-5 w-full" disabled={landingOnly || !name.trim()}>
-						{landingOnly ? '준비 중' : '만들고 시작하기'}
+					<Button type="submit" size="lg" className="mt-5 w-full" disabled={!name.trim()}>
+						만들고 시작하기
 					</Button>
 				</form>
 			</div>

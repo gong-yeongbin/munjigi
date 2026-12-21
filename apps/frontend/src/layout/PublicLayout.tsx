@@ -6,7 +6,6 @@ import { getMe } from '@/api/users';
 import { clearToken, getToken } from '@/auth/token';
 import { buttonVariants } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useScope } from '@/config';
 
 // 상단 메뉴. 페이지가 생기면 여기에 한 줄. 개발자는 페이지가 준비 중이라 뺐다(경로 /developers는 남아 있다)
 const NAV = [
@@ -14,17 +13,10 @@ const NAV = [
 	{ to: '/pricing', label: '요금' },
 ];
 
-// 시작 버튼이 "준비 중"인 경우. 랜딩만 공개했거나, 로그인은 됐지만 대시보드가 아직 안 열렸을 때. 랜딩과 요금이 같이 쓴다
-export function useWaiting() {
-	const scope = useScope();
-	return scope === 'landing' || (scope === 'login' && getToken() !== null);
-}
-
 // 로그인한 사람의 상단 메뉴. 구글 프로필 사진 동그라미를 누르면 이메일, 대시보드, 로그아웃.
 // 사진이 없거나 못 불러오면 이름 첫 글자. 구글 사진 주소는 리퍼러가 있으면 거부하므로 no-referrer
 function AccountMenu({ onLogout }: { onLogout: () => void }) {
 	const me = useQuery({ queryKey: ['me'], queryFn: getMe });
-	const scope = useScope();
 	const navigate = useNavigate();
 	const [broken, setBroken] = useState(false);
 	const avatar = broken ? null : (me.data?.avatar_url ?? null);
@@ -40,8 +32,8 @@ function AccountMenu({ onLogout }: { onLogout: () => void }) {
 			<DropdownMenuContent align="end" className="w-max min-w-48 max-w-80">
 				{me.data && <p className="truncate px-1.5 py-1 text-sm text-muted-foreground">{me.data.email}</p>}
 				<DropdownMenuSeparator />
-				{/* 대시보드는 열리기 전(login 범위)까지 비활성. 설정 항목은 뺐다. 설정 계열은 대시보드 안 계정 메뉴에 있다 */}
-				<DropdownMenuItem disabled={scope !== 'all'} onClick={() => void navigate('/app')}>
+				{/* 설정 항목은 뺐다. 설정 계열은 대시보드 안 계정 메뉴에 있다 */}
+				<DropdownMenuItem onClick={() => void navigate('/app')}>
 					대시보드
 				</DropdownMenuItem>
 				<DropdownMenuSeparator />
@@ -54,10 +46,9 @@ function AccountMenu({ onLogout }: { onLogout: () => void }) {
 // 로그인 전 화면(랜딩·요금·문서)의 공통 틀. 거의 흰 따뜻한 회색 바탕에 먹색 글자, 코발트 워드마크 왼쪽, 글자 링크 오른쪽. 푸터는 맨 아래 한 줄
 export function PublicLayout({ children }: { children: ReactNode }) {
 	const { pathname } = useLocation();
-	const scope = useScope();
 	// 로그인한 사람에게는 로그인·시작하기 대신 프로필 메뉴를 둔다. 로그아웃은 대시보드와 같이 /login으로
 	const navigate = useNavigate();
-	const loggedIn = scope !== 'landing' && getToken() !== null;
+	const loggedIn = getToken() !== null;
 	const logout = () => {
 		clearToken();
 		void navigate('/login', { replace: true });
@@ -69,15 +60,13 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 					munjigi
 				</Link>
 				<nav className="flex items-center gap-7 text-[15px]">
-					{/* 메뉴와 로그인·시작하기는 로그인이 열려 있으면 둔다 */}
-					{scope !== 'landing' &&
-						NAV.map((item) => (
-							<Link key={item.to} to={item.to} className={cn('underline-offset-4 hover:underline', pathname === item.to || pathname.startsWith(`${item.to}/`) ? 'font-semibold' : 'text-ink-muted')}>
-								{item.label}
-							</Link>
-						))}
+					{NAV.map((item) => (
+						<Link key={item.to} to={item.to} className={cn('underline-offset-4 hover:underline', pathname === item.to || pathname.startsWith(`${item.to}/`) ? 'font-semibold' : 'text-ink-muted')}>
+							{item.label}
+						</Link>
+					))}
 					{loggedIn && <AccountMenu onLogout={logout} />}
-					{scope !== 'landing' && !loggedIn && (
+					{!loggedIn && (
 						<>
 							<Link to="/login" className="text-ink-muted underline-offset-4 hover:underline">
 								로그인

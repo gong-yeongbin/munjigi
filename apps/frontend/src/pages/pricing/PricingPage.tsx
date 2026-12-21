@@ -3,7 +3,7 @@ import { CheckIcon } from 'lucide-react';
 import { Link } from 'react-router';
 import { Faq } from './Faq';
 import { buttonVariants } from '@/components/ui/button';
-import { PublicLayout, useWaiting } from '@/layout/PublicLayout';
+import { PublicLayout } from '@/layout/PublicLayout';
 
 // 값은 plan.md 결정 11과 백엔드 plan-limits.ts와 같다. 바꾸면 셋을 같이 바꾼다.
 // 초과 단가의 구간 할인(500만 건 이후)과 1만 건 단위 계산은 카드에 안 적고 FAQ 첫 답에 적는다
@@ -16,9 +16,8 @@ const PLANS = [
 // 플랜과 무관하게 전부 들어 있는 것
 const INCLUDED = ['자동 재시도', '서명 검증', '대시보드에서 재전송', '내부망 주소 차단'];
 
-// 시작하기는 랜딩과 같은 규칙. 로그인했지만 대시보드가 안 열렸으면 준비 중. soon인 플랜(Pro)은 로그인 여부와 관계없이 준비 중
+// soon인 플랜(Pro)의 시작하기는 로그인 여부와 관계없이 준비 중
 export function PricingPage() {
-	const landingOnly = useWaiting();
 	return (
 		<PublicLayout>
 			<section className="wrap pt-[110px]">
@@ -41,7 +40,7 @@ export function PricingPage() {
 										<li key={row}>{row}</li>
 									))}
 								</ul>
-								{landingOnly || plan.soon ? (
+								{plan.soon ? (
 									<span aria-disabled className={cn(buttonVariants({ size: 'lg' }), 'mt-7 w-full pointer-events-none opacity-60', plan.featured && 'bg-paper text-primary')}>
 										준비 중
 									</span>
