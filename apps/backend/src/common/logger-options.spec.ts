@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { pinoHttp as pinoHttpLogger } from 'pino-http';
-import { loggerOptions, withoutQuery } from './logger-options';
+import { loggerOptions, scrubRequest } from './logger-options';
 
 describe('loggerOptions', () => {
 	afterEach(() => vi.unstubAllEnvs());
@@ -29,21 +29,29 @@ describe('loggerOptions', () => {
 	});
 
 	it('요청 로그에는 쿼리를 빼고 경로만 남긴다', () => {
-		expect(withoutQuery({ url: '/in/abc/orders?email=a@b.c', query: { email: 'a@b.c' } })).toEqual({ url: '/in/abc/orders', query: undefined });
-		expect(withoutQuery({ url: '/in/abc' })).toEqual({ url: '/in/abc', query: undefined });
+		expect(scrubRequest({ url: '/projects/1/events?cursor=9', query: { cursor: '9' } })).toEqual({ url: '/projects/1/events', query: undefined });
+		expect(scrubRequest({ url: '/health' })).toEqual({ url: '/health', query: undefined });
 	});
 
-	it('pino-http가 남기는 요청 완료 로그에 쿼리 값이 나오지 않는다', () => {
+	it('인그레스 경로의 소스 slug는 앞 4자만 남기고 가린다', () => {
+		expect(scrubRequest({ url: '/in/k3x9a8b2c7d1e6f5g4h3' }).url).toBe('/in/k3x9****');
+		expect(scrubRequest({ url: '/in/k3x9a8b2c7d1e6f5g4h3/orders?email=a@b.c' }).url).toBe('/in/k3x9****/orders');
+		expect(scrubRequest({ url: '/in/ab' }).url).toBe('/in/ab****');
+		expect(scrubRequest({ url: '/projects/1/in/abcdef' }).url).toBe('/projects/1/in/abcdef');
+	});
+
+	it('pino-http가 남기는 요청 완료 로그에 쿼리 값과 slug가 나오지 않는다', () => {
 		vi.stubEnv('NODE_ENV', 'production');
 		const lines: string[] = [];
 		const log = pinoHttpLogger({ ...pinoHttp(), level: 'info' }, { write: (line: string) => lines.push(line) });
-		const req = Object.assign(new EventEmitter(), { method: 'POST', url: '/in/abc/orders?email=a@b.c', headers: {}, socket: {} });
+		const req = Object.assign(new EventEmitter(), { method: 'POST', url: '/in/k3x9a8b2c7d1e6f5g4h3/orders?email=a@b.c', headers: {}, socket: {} });
 		const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeaders: () => ({}) });
 
 		log(req as unknown as IncomingMessage, res as unknown as ServerResponse);
 		res.emit('finish');
 
-		expect(lines.join('')).toContain('"url":"/in/abc/orders"');
+		expect(lines.join('')).toContain('"url":"/in/k3x9****/orders"');
 		expect(lines.join('')).not.toContain('a@b.c');
+		expect(lines.join('')).not.toContain('k3x9a8b2c7d1e6f5g4h3');
 	});
 });

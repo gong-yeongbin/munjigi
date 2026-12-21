@@ -13,15 +13,18 @@ export function loggerOptions(): Params {
 				paths: ['req.headers.authorization', 'req.headers.cookie'],
 				censor: '[redacted]',
 			},
-			serializers: { req: withoutQuery },
+			serializers: { req: scrubRequest },
 		},
 	};
 }
 
-// 쿼리에는 발신자가 넣은 개인정보가 있을 수 있어 로그에는 경로만 남긴다. 쿼리는 이벤트에 저장되어 있다
-export function withoutQuery<T extends { url: string; query?: unknown }>(req: T): T {
+// 요청 로그에서 두 가지를 지운다.
+// 쿼리: 발신자가 넣은 개인정보가 있을 수 있어 경로만 남긴다. 쿼리는 이벤트에 저장되어 있다.
+// 소스 slug: 서명 없는 소스에서는 URL이 유일한 보호막이라 앞 4자만 남기고 가린다.
+export function scrubRequest<T extends { url: string; query?: unknown }>(req: T): T {
 	const mark = req.url.indexOf('?');
-	if (mark >= 0) req.url = req.url.slice(0, mark);
+	const path = mark < 0 ? req.url : req.url.slice(0, mark);
+	req.url = path.replace(/^(\/in\/[^/]{0,4})[^/]*/, '$1****');
 	req.query = undefined;
 	return req;
 }
