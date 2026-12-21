@@ -28,11 +28,6 @@
 커버리지는 앱마다 4지표(lines·branches·functions·statements) 90% 이상. vitest `thresholds`가
 `pnpm test`에서 강제하므로 미만이면 완료가 아니다. 임계값을 낮추거나 파일을 exclude에 넣어 맞추지 않는다.
 
-## 커밋
-
-`type: 한국어 요약` 한 줄. 예: `feat: 웹훅 게이트웨이 모노레포 스캐폴딩과 /health 엔드포인트 추가`.
-`.claude/settings.json`이 git 변경 명령을 막으므로 커밋은 사용자가 직접 한다. 메시지만 제안한다.
-
 ## 아키텍처 문서
 
 - `ARCHITECTURE.md` — 구성, 디렉터리 구조, 백엔드 계층 규칙, 요청 흐름, 새 기능을 둘 위치
