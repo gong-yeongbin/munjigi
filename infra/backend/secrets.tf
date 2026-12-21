@@ -10,7 +10,8 @@ resource "random_password" "jwt" {
   special = false
 }
 
-# 서명 시크릿·목적지 헤더를 AES-256-GCM으로 감싸는 키(base64 32바이트). 바꾸면 저장된 암호문을 전부 못 읽어 destroy를 막는다.
+# 서명 시크릿·목적지 헤더·빌링키와 받은 웹훅 내용(event·rejected_request·delivery_attempt, docs/adr/0008)을 AES-256-GCM으로 감싸는 키(base64 32바이트).
+# 바꾸면 저장된 암호문을 전부 못 읽어 destroy를 막는다.
 # B로 이관할 때도 새로 만들지 않고 이 값을 복사한다(context-notes "백엔드 배포" 절)
 resource "random_bytes" "encryption_key" {
   length = 32
