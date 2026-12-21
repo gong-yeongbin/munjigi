@@ -36,6 +36,11 @@ export class DeliveryWorker {
 		if (!delivery || (delivery.status !== 'pending' && delivery.status !== 'failed')) return 'skipped';
 
 		const { event, project, destination, connection } = delivery;
+		// 받은 내용을 복호화하지 못했다(키가 다르거나 변조). 다시 시도해도 같으므로 보내지 않고 닫는다
+		if (event === 'undecryptable') {
+			await this.deliveries.close(delivery.id, 'dead', '복호화 실패');
+			return 'dead';
+		}
 		// 목적지나 연결이 지워졌다. 보낼 곳이 없다
 		if (!destination || !connection) {
 			await this.deliveries.close(delivery.id, 'canceled');

@@ -1,13 +1,17 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptEventContent, encryptEventContent } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { newSlug } from '@/modules/sources/domain/slug';
 import { PrismaEventRepository } from './prisma-event.repository';
 
 // adapter는 docker compose의 postgres 위에서 통합으로 본다(`pnpm docker:up && pnpm db:deploy` 선행)
 describe('PrismaEventRepository (통합)', () => {
-	const prisma = new PrismaService(new ConfigService({ DATABASE_URL: process.env.DATABASE_URL }));
-	const events = new PrismaEventRepository(prisma);
+	const config = new ConfigService({ DATABASE_URL: process.env.DATABASE_URL, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY });
+	const prisma = new PrismaService(config);
+	const cipher = new CipherService(config);
+	const events = new PrismaEventRepository(prisma, cipher);
 	const BODY = Buffer.from('{"n":1}');
 	let userId: number;
 	let projectId: number;
@@ -17,8 +21,11 @@ describe('PrismaEventRepository (통합)', () => {
 	let connectionId: number;
 	let ids: bigint[];
 
+	// 인그레스처럼 받은 내용을 암호화해 넣는다
 	const create = (project: number, source: number | null, received_at: Date) =>
-		prisma.event.create({ data: { project_id: project, source_id: source, idempotency_key: `k:${randomUUID()}`, method: 'PUT', path: '/a', query: 'q=1', headers: { 'x-v': '1' }, body: new Uint8Array(BODY), content_type: 'application/json', size: BODY.length, received_at } });
+		prisma.event.create({
+			data: { project_id: project, source_id: source, idempotency_key: `k:${randomUUID()}`, method: 'PUT', ...encryptEventContent(cipher, { path: '/a', query: 'q=1', source_ip: null, headers: { 'x-v': '1' }, body: BODY }), content_type: 'application/json', size: BODY.length, received_at },
+		});
 
 	beforeAll(async () => {
 		userId = (await prisma.user.create({ data: { email: `u-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}@test.munjigi.local`, name: 'event 테스트', plan: 'pro' } })).id;
@@ -78,6 +85,75 @@ describe('PrismaEventRepository (통합)', () => {
 		expect(found!.project).toEqual({ user_id: userId, plan: 'pro', suspended: false });
 		expect((await events.findForReplay(projectId, ids[3]!))!.source).toBeNull();
 		expect(await events.findForReplay(otherProjectId, ids[0]!)).toBeNull();
+	});
+
+	describe('받은 내용', () => {
+		const content = { path: '/orders/7', query: 'x=1', source_ip: '198.51.100.1', headers: { 'x-v': '2' }, body: Buffer.from([0xff, 0x00, 0x7b]) };
+		const createEncrypted = (overrides: object = {}) =>
+			prisma.event.create({
+				data: { project_id: projectId, source_id: null, idempotency_key: `k:${randomUUID()}`, method: 'POST', content_type: 'application/octet-stream', size: 3, received_at: new Date('2026-10-10T00:00:00Z'), ...encryptEventContent(cipher, content), ...overrides },
+			});
+
+		it('list·find·findBody·findForReplay가 복호화해 평문으로 준다. 목록·상세에 body가 없다', async () => {
+			const id = (await createEncrypted()).id;
+			try {
+				const listed = await events.list(projectId, {}, null, 100);
+				const plain = { path: '/orders/7', query: 'x=1', source_ip: '198.51.100.1', headers: { 'x-v': '2' } };
+				expect(listed[0]).toMatchObject({ id, ...plain });
+				expect(listed[0]).not.toHaveProperty('body');
+
+				const detail = await events.find(projectId, id);
+				expect(detail).toMatchObject(plain);
+				expect(detail).not.toHaveProperty('body');
+
+				expect((await events.findBody(projectId, id))!.body.equals(content.body)).toBe(true);
+
+				const replay = await events.findForReplay(projectId, id);
+				expect(replay!.event).toMatchObject(plain);
+				expect(replay!.event.body.equals(content.body)).toBe(true);
+			} finally {
+				await prisma.event.delete({ where: { id } });
+			}
+		});
+
+		it('암호문이 변조됐으면 list·find·findBody·findForReplay가 던진다', async () => {
+			const headersBroken = (await createEncrypted({ headers: new Uint8Array(randomBytes(40)) })).id;
+			const bodyBroken = (await createEncrypted({ body: new Uint8Array(randomBytes(40)) })).id;
+			try {
+				await expect(events.list(projectId, {}, null, 100)).rejects.toThrow();
+				await expect(events.find(projectId, headersBroken)).rejects.toThrow();
+				await expect(events.findForReplay(projectId, headersBroken)).rejects.toThrow();
+				await expect(events.findBody(projectId, bodyBroken)).rejects.toThrow();
+				await expect(events.findForReplay(projectId, bodyBroken)).rejects.toThrow();
+			} finally {
+				await prisma.event.deleteMany({ where: { id: { in: [headersBroken, bodyBroken] } } });
+			}
+		});
+	});
+
+	it('storeReplay — 받은 내용은 암호화해 넣고, 응답 event는 평문이다', async () => {
+		const stored = await events.storeReplay({
+			project_id: projectId,
+			source_id: sourceId,
+			idempotency_key: `replay:${ids[0]}:2`,
+			method: 'PUT',
+			path: '/a',
+			query: 'q=1',
+			source_ip: '203.0.113.7',
+			verified: true,
+			headers: { 'x-v': '1' },
+			body: BODY,
+			content_type: 'application/json',
+			connections: [{ id: connectionId, destination_id: destinationId }],
+		});
+		expect(stored.event).toMatchObject({ path: '/a', query: 'q=1', source_ip: '203.0.113.7', headers: { 'x-v': '1' } });
+		expect(stored.event).not.toHaveProperty('body');
+
+		const raw = await prisma.event.findUniqueOrThrow({ where: { id: stored.event.id } });
+		const plain = { path: Buffer.from('/a'), query: Buffer.from('q=1'), source_ip: Buffer.from('203.0.113.7'), headers: Buffer.from(JSON.stringify({ 'x-v': '1' })), body: BODY };
+		for (const [key, bytes] of Object.entries(plain)) expect(Buffer.from(raw[key as keyof typeof plain]!).equals(bytes)).toBe(false);
+		expect(decryptEventContent(cipher, raw)).toEqual({ path: '/a', query: 'q=1', source_ip: '203.0.113.7', headers: { 'x-v': '1' } });
+		expect(cipher.decryptBytes(raw.body).equals(BODY)).toBe(true);
 	});
 
 	it('storeReplay — event와 연결마다 delivery(pending)를 만든다', async () => {

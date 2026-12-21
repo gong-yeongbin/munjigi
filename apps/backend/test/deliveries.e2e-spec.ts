@@ -1,4 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { encryptText } from '@/infra/cipher/encrypted-column';
 import { ValkeyService } from '@/infra/valkey/valkey.service';
 import { DELIVERY_SCHEDULED, DELIVERY_STREAM } from '@/modules/deliveries/adapters/valkey-delivery.queue';
 import type { BulkRetryResultDto, DeliveryDetailDto, DeliveryDto, DeliveryPageDto } from '@/modules/deliveries/dto/delivery.dto';
@@ -31,7 +34,7 @@ describe('deliveries (e2e)', () => {
 
 	// event 하나와 그 event의 delivery(목적지 A)를 만든다
 	async function delivery(data: { status?: 'pending' | 'succeeded' | 'failed' | 'dead' | 'canceled' | 'held'; attempt?: number; destination_id?: number; next_attempt_at?: Date; created_at?: Date } = {}, project = projectId) {
-		const event = await t.prisma.event.create({ data: { project_id: project, source_id: project === projectId ? sourceId : null, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(Buffer.from('{}')), size: 2 } });
+		const event = await t.prisma.event.create({ data: { project_id: project, source_id: project === projectId ? sourceId : null, idempotency_key: `k:${randomUUID()}`, ...t.eventContent({ body: Buffer.from('{}') }), size: 2 } });
 		return t.prisma.delivery.create({ data: { event_id: event.id, destination_id: destinationA, connection_id: connectionA, ...data } });
 	}
 
@@ -54,12 +57,14 @@ describe('deliveries (e2e)', () => {
 		let failed: bigint;
 
 		beforeAll(async () => {
-			const d = await delivery({ status: 'failed', attempt: 2, next_attempt_at: new Date('2026-10-02T00:10:00Z') });
+			const d = await delivery({ status: 'failed', attempt: 3, next_attempt_at: new Date('2026-10-02T00:10:00Z') });
 			failed = d.id;
+			// 워커처럼 응답 본문을 암호화해 넣는다. 2는 응답이 없는 시도다
 			await t.prisma.delivery_attempt.createMany({
 				data: [
-					{ delivery_id: failed, attempt_no: 1, trigger: 'initial', status_code: 503, error: null, duration_ms: 12, response_body: 'busy' },
+					{ delivery_id: failed, attempt_no: 1, trigger: 'initial', status_code: 503, error: null, duration_ms: 12, response_body: encryptText(t.app.get(CipherService), 'busy') },
 					{ delivery_id: failed, attempt_no: 2, trigger: 'automatic', status_code: null, error: 'timeout', duration_ms: 5000, response_body: null },
+					{ delivery_id: failed, attempt_no: 3, trigger: 'automatic', status_code: 500, error: null, duration_ms: 7, response_body: encryptText(t.app.get(CipherService), 'boom') },
 				],
 			});
 			await delivery({ status: 'succeeded', attempt: 1, destination_id: destinationB });
@@ -70,7 +75,7 @@ describe('deliveries (e2e)', () => {
 			expect(page.data.map((d) => d.status)).toEqual(['succeeded', 'failed']);
 			expect(page.total).toBe(2);
 			expect(typeof page.data[0]!.id).toBe('string');
-			expect(page.data[1]).toMatchObject({ id: failed.toString(), status: 'failed', attempt: 2, destination_id: destinationA, connection_id: connectionA, next_attempt_at: '2026-10-02T00:10:00.000Z' });
+			expect(page.data[1]).toMatchObject({ id: failed.toString(), status: 'failed', attempt: 3, destination_id: destinationA, connection_id: connectionA, next_attempt_at: '2026-10-02T00:10:00.000Z' });
 			expect(page.data[1]).not.toHaveProperty('attempts');
 
 			const byStatus = await list('?status=failed');
@@ -92,8 +97,28 @@ describe('deliveries (e2e)', () => {
 			expect(detail.attempts.map((a) => [a.attempt_no, a.trigger, a.status_code, a.error, a.response_body])).toEqual([
 				[1, 'initial', 503, null, 'busy'],
 				[2, 'automatic', null, 'timeout', null],
+				[3, 'automatic', 500, null, 'boom'],
 			]);
 			expect(typeof detail.attempts[0]!.id).toBe('string');
+			const fields = ['id', 'delivery_id', 'attempt_no', 'trigger', 'status_code', 'error', 'duration_ms', 'response_body', 'attempted_at'];
+			for (const attempt of detail.attempts) expect(Object.keys(attempt).sort()).toEqual([...fields].sort());
+
+			const schemas = ((await t.http().get('/docs-json').expect(200)).body as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }).components.schemas;
+			expect(Object.keys(schemas.DeliveryAttemptDto!.properties).sort()).toEqual([...fields].sort());
+		});
+
+		it('시도의 응답 본문을 복호화하지 못하면 단건은 500 internal_error. 로그를 남긴다', async () => {
+			const broken = await delivery({ status: 'failed', attempt: 1 });
+			await t.prisma.delivery_attempt.create({ data: { delivery_id: broken.id, attempt_no: 1, trigger: 'initial', status_code: 503, duration_ms: 3, response_body: new Uint8Array(randomBytes(40)) } });
+			const error = vi.spyOn(Logger.prototype, 'error');
+			try {
+				const response = await t.http().get(path(projectId, `/${broken.id}`)).set(auth(owner)).expect(500);
+				expect(response.body).toEqual({ code: 'internal_error', message: '서버 오류가 발생했습니다.' });
+				expect(error.mock.calls.some(([entry]) => (entry as { user_id?: number }).user_id === owner.user_id && (entry as { err?: unknown }).err instanceof Error)).toBe(true);
+			} finally {
+				error.mockRestore();
+				await t.prisma.delivery.delete({ where: { id: broken.id } });
+			}
 		});
 
 		it('목록 커서로 두 페이지 순회 후 next_cursor null. 총 건수는 첫 쪽에만 있고 커서 쪽은 null', async () => {

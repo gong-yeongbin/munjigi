@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CipherService } from '@/infra/cipher/cipher.service';
+import { encryptEventContent, encryptJson } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { signatureConfigSchema } from '@/modules/sources/domain/signature-config';
 import type { IngressRepository, IngressSource, NewEvent, Rejection, StoredEvent } from '../ports/ingress.repository';
@@ -41,11 +42,13 @@ export class PrismaIngressRepository implements IngressRepository {
 	}
 
 	async storeEvent(event: NewEvent): Promise<StoredEvent> {
-		const { connections, body, held, ...columns } = event;
+		const { connections, held, path, query, source_ip, headers, body, ...columns } = event;
 		const status = held ? 'held' : 'pending';
+		// 받은 내용은 암호화해 넣는다. 멱등 키는 service가 저장 전 평문으로 계산해 넘긴 값이다
+		const content = encryptEventContent(this.cipher, { path, query, source_ip, headers, body });
 		try {
 			return await this.prisma.$transaction(async (tx) => {
-				const created = await tx.event.create({ data: { ...columns, body: new Uint8Array(body), size: body.length }, select: { id: true } });
+				const created = await tx.event.create({ data: { ...columns, ...content, size: body.length }, select: { id: true } });
 				const deliveries = await tx.delivery.createManyAndReturn({
 					data: connections.map((connection) => ({ event_id: created.id, destination_id: connection.destination_id, connection_id: connection.id, status })),
 					select: { id: true },
@@ -63,7 +66,7 @@ export class PrismaIngressRepository implements IngressRepository {
 		}
 	}
 
-	async recordRejection(rejection: Rejection): Promise<void> {
-		await this.prisma.rejected_request.create({ data: rejection });
+	async recordRejection({ headers, ...rejection }: Rejection): Promise<void> {
+		await this.prisma.rejected_request.create({ data: { ...rejection, headers: encryptJson(this.cipher, headers) } });
 	}
 }

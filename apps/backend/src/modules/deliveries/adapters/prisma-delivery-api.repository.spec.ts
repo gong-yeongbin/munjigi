@@ -1,14 +1,18 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { DeliveryStatus } from '@prisma/client';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { encryptEventContent, encryptText } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { newSlug } from '@/modules/sources/domain/slug';
 import { PrismaDeliveryApiRepository } from './prisma-delivery-api.repository';
 
 // adapter는 docker compose의 postgres 위에서 통합으로 본다(`pnpm docker:up && pnpm db:deploy` 선행)
 describe('PrismaDeliveryApiRepository (통합)', () => {
-	const prisma = new PrismaService(new ConfigService({ DATABASE_URL: process.env.DATABASE_URL }));
-	const deliveries = new PrismaDeliveryApiRepository(prisma);
+	const config = new ConfigService({ DATABASE_URL: process.env.DATABASE_URL, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY });
+	const prisma = new PrismaService(config);
+	const cipher = new CipherService(config);
+	const deliveries = new PrismaDeliveryApiRepository(prisma, cipher);
 	let userId: number;
 	let projectId: number;
 	let otherProjectId: number;
@@ -16,7 +20,7 @@ describe('PrismaDeliveryApiRepository (통합)', () => {
 	let destinationB: number;
 
 	async function create(project: number, status: DeliveryStatus, destination = destinationA, created_at = new Date()) {
-		const event = await prisma.event.create({ data: { project_id: project, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2 } });
+		const event = await prisma.event.create({ data: { project_id: project, idempotency_key: `k:${randomUUID()}`, ...encryptEventContent(cipher, { path: '', query: '', source_ip: null, headers: {}, body: Buffer.alloc(2) }), size: 2 } });
 		return prisma.delivery.create({ data: { event_id: event.id, destination_id: destination, status, attempt: status === 'pending' ? 0 : 1, next_attempt_at: status === 'failed' ? new Date() : null, created_at } });
 	}
 	const status = async (id: bigint) => (await prisma.delivery.findUniqueOrThrow({ where: { id } })).status;
@@ -57,6 +61,25 @@ describe('PrismaDeliveryApiRepository (통합)', () => {
 		const detail = await deliveries.find(projectId, failed.id);
 		expect(detail!.attempts.map((a) => a.status_code)).toEqual([503]);
 		expect(await deliveries.find(otherProjectId, failed.id)).toBeNull();
+	});
+
+	it('find — 시도의 응답 본문을 복호화해 준다. 응답이 없는 시도는 null이다', async () => {
+		const failed = await create(projectId, 'failed');
+		const attempt = (attempt_no: number, data: object) => prisma.delivery_attempt.create({ data: { delivery_id: failed.id, attempt_no, trigger: 'automatic', duration_ms: 3, ...data } });
+		await attempt(1, { status_code: 503, response_body: encryptText(cipher, 'busy') });
+		await attempt(2, { error: 'timeout' });
+
+		const detail = await deliveries.find(projectId, failed.id);
+		expect(detail!.attempts.map((a) => [a.attempt_no, a.status_code, a.error, a.response_body])).toEqual([
+			[1, 503, null, 'busy'],
+			[2, null, 'timeout', null],
+		]);
+	});
+
+	it('find — 응답 본문 암호문이 변조됐으면 던진다', async () => {
+		const failed = await create(projectId, 'failed');
+		await prisma.delivery_attempt.create({ data: { delivery_id: failed.id, attempt_no: 1, trigger: 'initial', status_code: 503, duration_ms: 3, response_body: new Uint8Array(randomBytes(40)) } });
+		await expect(deliveries.find(projectId, failed.id)).rejects.toThrow();
 	});
 
 	it('markRetry — pending이 아니면 pending으로 돌린다. pending이면 그대로, 타 project면 not_found', async () => {

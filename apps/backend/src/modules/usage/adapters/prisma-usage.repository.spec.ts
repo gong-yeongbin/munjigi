@@ -19,7 +19,9 @@ describe('PrismaUsageRepository (통합)', () => {
 		shop = (await prisma.project.create({ data: { user_id: userId, name: 'shop' } })).id;
 		blog = (await prisma.project.create({ data: { user_id: userId, name: 'blog' } })).id;
 		const otherProject = (await prisma.project.create({ data: { user_id: other, name: 'x' } })).id;
-		const event = (project_id: number, received_at: string, key: string) => ({ project_id, idempotency_key: key, headers: {}, body: new Uint8Array(0), size: 0, received_at: new Date(received_at) });
+		// 받은 내용(암호문 컬럼)은 이 테스트가 보지 않으므로 빈 바이트로 둔다
+		const empty = new Uint8Array(0);
+		const event = (project_id: number, received_at: string, key: string) => ({ project_id, idempotency_key: key, path: empty, query: empty, headers: empty, body: empty, size: 0, received_at: new Date(received_at) });
 		await prisma.event.createMany({
 			data: [
 				event(shop, '2026-10-05T00:00:00Z', 'a'),

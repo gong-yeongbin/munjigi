@@ -5,7 +5,9 @@ import { ConfigService } from '@nestjs/config';
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-// AES-256-GCM. 서명 시크릿·목적지 헤더·빌링키가 같이 쓴다. 저장 형식은 base64(iv 12B + tag 16B + 암호문).
+// AES-256-GCM. 서명 시크릿·목적지 헤더·빌링키는 문자열 API(base64(iv 12B + tag 16B + 암호문))를,
+// 받은 웹훅 내용(event의 path·query·source_ip·headers·body, rejected_request.headers, delivery_attempt.response_body)은 바이트 API(iv 12B + tag 16B + 암호문 그대로)를 쓴다.
+// 본문은 UTF-8이 아닐 수 있고 최대 10MiB라 base64로 33% 키우지 않는다.
 // 키 버전 접두사는 두지 않는다. 키를 회전하게 되면 그때 넣는다.
 @Injectable()
 export class CipherService {
@@ -18,17 +20,27 @@ export class CipherService {
 	}
 
 	encrypt(plain: string): string {
-		const iv = randomBytes(IV_BYTES);
-		const cipher = createCipheriv('aes-256-gcm', this.key, iv, { authTagLength: TAG_BYTES });
-		const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-		return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+		return this.encryptBytes(Buffer.from(plain, 'utf8')).toString('base64');
 	}
 
 	// 키가 다르거나 값이 변조됐으면 던진다
 	decrypt(encoded: string): string {
-		const raw = Buffer.from(encoded, 'base64');
-		const decipher = createDecipheriv('aes-256-gcm', this.key, raw.subarray(0, IV_BYTES), { authTagLength: TAG_BYTES });
-		decipher.setAuthTag(raw.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
-		return Buffer.concat([decipher.update(raw.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]).toString('utf8');
+		return this.decryptBytes(Buffer.from(encoded, 'base64')).toString('utf8');
+	}
+
+	encryptBytes(plain: Uint8Array): Buffer {
+		const iv = randomBytes(IV_BYTES);
+		const cipher = createCipheriv('aes-256-gcm', this.key, iv, { authTagLength: TAG_BYTES });
+		const data = Buffer.concat([cipher.update(plain), cipher.final()]);
+		return Buffer.concat([iv, cipher.getAuthTag(), data]);
+	}
+
+	// 키가 다르거나 값이 변조·잘렸으면 던진다
+	decryptBytes(raw: Uint8Array): Buffer {
+		if (raw.length < IV_BYTES + TAG_BYTES) throw new Error('암호문이 너무 짧습니다.');
+		const bytes = Buffer.from(raw.buffer, raw.byteOffset, raw.byteLength);
+		const decipher = createDecipheriv('aes-256-gcm', this.key, bytes.subarray(0, IV_BYTES), { authTagLength: TAG_BYTES });
+		decipher.setAuthTag(bytes.subarray(IV_BYTES, IV_BYTES + TAG_BYTES));
+		return Buffer.concat([decipher.update(bytes.subarray(IV_BYTES + TAG_BYTES)), decipher.final()]);
 	}
 }

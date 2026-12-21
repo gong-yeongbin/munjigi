@@ -212,6 +212,8 @@ model connection {
 // source를 지워도 event는 남는다(source_id NULL). 그래서 어느 project 것인지를 직접 가진다.
 // project를 지우면 같이 지워진다. 보존일이 지난 것은 배치가 지운다(8. delivery).
 // 같은 source에서 idempotency_key가 같으면 한 건으로 친다.
+// 받은 내용(path·query·source_ip·headers·body)은 AES-256-GCM 암호문(iv 12B + tag 16B + 암호문)으로 저장한다.
+// 이름에 _enc를 붙이지 않았지만 다섯 컬럼 모두 암호문이다. adapter가 복호화해 같은 이름의 평문 필드로 낸다. 근거는 docs/adr/0008.
 model event {
   id              BigInt   @id @default(autoincrement())
   project         project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
@@ -219,15 +221,18 @@ model event {
   source          source?  @relation(fields: [source_id], references: [id], onDelete: SetNull)
   source_id       Int?
   idempotency_key String   @db.VarChar(255)
-  // 받은 요청 방식, `/in/:slug` 뒤에 붙은 경로(없으면 빈 문자열), 쿼리 문자열(`?` 제외). 전달할 때 그대로 쓴다.
+  // 받은 요청 방식. 평문이다. 전달할 때 그대로 쓴다.
   method          String   @default("POST") @db.VarChar(10)
-  path            String   @default("") @db.Text
-  query           String   @default("") @db.Text
-  // 보낸 쪽 IP. X-Munjigi-Original-Ip로 넘긴다
-  source_ip       String?  @db.VarChar(45)
+  // `/in/:slug` 뒤에 붙은 경로(없으면 빈 문자열), 쿼리 문자열(`?` 제외)의 암호문. 전달할 때 그대로 쓴다.
+  path            Bytes
+  query           Bytes
+  // 보낸 쪽 IP의 암호문. IP가 없으면 NULL. X-Munjigi-Original-Ip로 넘긴다
+  source_ip       Bytes?
   // 받을 때 서명을 확인했는가. 서명 검증이 꺼진 소스로 받았으면 false. X-Munjigi-Verified로 넘긴다
   verified        Boolean  @default(false)
-  headers         Json
+  // 받은 헤더 JSON의 암호문
+  headers         Bytes
+  // 받은 바이트 그대로의 암호문. UTF-8이 아닌 본문, 목적지의 서명 확인 때문에 바이트로 다룬다
   body            Bytes
   content_type    String?  @db.VarChar(255)
   size            Int
@@ -268,6 +273,7 @@ model delivery {
 }
 
 // 목적지로 한 번 보낸 기록. 응답 본문은 앞 4KB만 남긴다. 연결 실패·타임아웃이면 status_code가 없고 error가 있다.
+// response_body는 응답 본문의 암호문이다(응답 본문이 없으면 NULL). event와 같다.
 model delivery_attempt {
   id            BigInt         @id @default(autoincrement())
   delivery      delivery       @relation(fields: [delivery_id], references: [id], onDelete: Cascade)
@@ -277,7 +283,7 @@ model delivery_attempt {
   status_code   Int?
   error         String?        @db.Text
   duration_ms   Int
-  response_body String?        @db.Text
+  response_body Bytes?
   attempted_at  DateTime       @default(now()) @db.Timestamptz(3)
 
   @@index([delivery_id])
@@ -285,6 +291,7 @@ model delivery_attempt {
 
 // 인그레스가 거부한 요청. "왜 안 들어오는지"를 사용자가 확인하는 용도다. 본문은 저장하지 않고 헤더만 둔다.
 // 누구나 만들 수 있는 행이라 소스당 분당 상한 안에서만 저장한다. 사용량에 넣지 않는다.
+// headers는 받은 헤더 JSON의 암호문이다. event와 같다.
 model rejected_request {
   id          BigInt          @id @default(autoincrement())
   project     project         @relation(fields: [project_id], references: [id], onDelete: Cascade)
@@ -292,7 +299,7 @@ model rejected_request {
   source      source?         @relation(fields: [source_id], references: [id], onDelete: SetNull)
   source_id   Int?
   reason      RejectionReason
-  headers     Json
+  headers     Bytes
   size        Int
   received_at DateTime        @default(now()) @db.Timestamptz(3)
 

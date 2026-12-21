@@ -11,16 +11,19 @@ const SEED_PROJECT = '시드 프로젝트';
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
-// src/infra/cipher/cipher.service.ts와 같은 형식이다(base64(iv 12B + tag 16B + 암호문)). 시드는 타입만 지우고
+// src/infra/cipher/cipher.service.ts와 같은 형식이다(iv 12B + tag 16B + 암호문). 시드는 타입만 지우고
 // 실행해서 데코레이터가 있는 src를 import할 수 없어 여기 따로 둔다. 형식을 바꾸면 여기도 같이 바꾼다.
-function encrypt(plain: string): string {
+// 받은 웹훅 내용(event·rejected_request·delivery_attempt)은 바이트 그대로, 그 밖의 비밀 값은 base64 문자열로 넣는다
+function encryptBytes(plain: Buffer): Uint8Array<ArrayBuffer> {
 	const key = Buffer.from(process.env.ENCRYPTION_KEY ?? '', 'base64');
 	if (key.length !== 32) throw new Error('ENCRYPTION_KEY는 base64로 인코딩한 32바이트여야 합니다.');
 	const iv = randomBytes(12);
 	const cipher = createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
-	const data = Buffer.concat([cipher.update(plain, 'utf8'), cipher.final()]);
-	return Buffer.concat([iv, cipher.getAuthTag(), data]).toString('base64');
+	const data = Buffer.concat([cipher.update(plain), cipher.final()]);
+	return new Uint8Array(Buffer.concat([iv, cipher.getAuthTag(), data]));
 }
+const encrypt = (plain: string): string => Buffer.from(encryptBytes(Buffer.from(plain, 'utf8'))).toString('base64');
+const encryptText = (plain: string): Uint8Array<ArrayBuffer> => encryptBytes(Buffer.from(plain, 'utf8'));
 
 // src/modules/sources/domain/slug.ts와 같은 모양(소문자·숫자 20자)
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
@@ -158,7 +161,7 @@ function playOutcome(outcome: Outcome, receivedAt: Date, now: Date, seq: number)
 		last_error: status === 'succeeded' ? null : (last?.error ?? null),
 		created_at: receivedAt,
 		updated_at: last?.attempted_at ?? receivedAt,
-		attempts: { create: attempts },
+		attempts: { create: attempts.map((a) => ({ ...a, response_body: a.response_body === null ? null : encryptText(a.response_body) })) },
 	};
 }
 
@@ -230,12 +233,12 @@ async function seedActivity(): Promise<void> {
 				source_id: source.id,
 				idempotency_key: hook.idempotency_key,
 				method: put ? 'PUT' : 'POST',
-				path: put ? '/orders' : '',
-				query: put ? 'v=2' : '',
-				source_ip: `203.0.113.${10 + (seq % 40)}`,
+				path: encryptText(put ? '/orders' : ''),
+				query: encryptText(put ? 'v=2' : ''),
+				source_ip: encryptText(`203.0.113.${10 + (seq % 40)}`),
 				verified: hook.verified,
-				headers: hook.headers,
-				body: Buffer.from(hook.body),
+				headers: encryptText(JSON.stringify(hook.headers)),
+				body: encryptText(hook.body),
 				content_type: 'application/json',
 				size: Buffer.byteLength(hook.body),
 				received_at: receivedAt,
@@ -258,7 +261,7 @@ async function seedActivity(): Promise<void> {
 			project_id: project.id,
 			source_id: r.source_id,
 			reason: r.reason,
-			headers: { 'content-type': 'application/json', 'user-agent': r.source_id === signedSource.id ? 'GitHub-Hookshot/seed' : 'seed-payments/1.0' },
+			headers: encryptText(JSON.stringify({ 'content-type': 'application/json', 'user-agent': r.source_id === signedSource.id ? 'GitHub-Hookshot/seed' : 'seed-payments/1.0' })),
 			size: r.size,
 			received_at: new Date(now.getTime() - r.minutesAgo * MINUTE),
 		})),

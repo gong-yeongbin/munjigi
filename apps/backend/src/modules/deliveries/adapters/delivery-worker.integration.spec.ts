@@ -1,9 +1,10 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptText, encryptEventContent } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { ValkeyService } from '@/infra/valkey/valkey.service';
 import { newSlug } from '@/modules/sources/domain/slug';
@@ -63,7 +64,11 @@ describe('전달 워커 (통합)', () => {
 	const destinations = new Set<number>();
 
 	// 목적지와 연결을 하나씩 만들고, 그 연결로 가는 pending delivery가 달린 event를 만든다
-	async function setup(options: { retry?: { retry_strategy?: 'linear' | 'exponential'; retry_interval_ms?: number; retry_count?: number }; event?: object; headers?: object; concurrency?: number } = {}) {
+	// 받은 내용은 인그레스처럼 암호화해 넣는다. event로 method와 받은 내용 일부를 바꾼다
+	async function setup(
+		options: { retry?: { retry_strategy?: 'linear' | 'exponential'; retry_interval_ms?: number; retry_count?: number }; event?: { method?: string } & Partial<Parameters<typeof encryptEventContent>[1]>; headers?: object; concurrency?: number } = {},
+	) {
+		const { method, ...content } = options.event ?? {};
 		const source = await prisma.source.create({ data: { project_id: projectId, slug: newSlug(), name: '토스 결제' } });
 		const destination = await prisma.destination.create({
 			data: { project_id: projectId, name: 'orders', url: `${base}/webhooks`, timeout_ms: 2000, concurrency: options.concurrency, headers_enc: cipher.encrypt(JSON.stringify(options.headers ?? { Authorization: 'Bearer destination-token' })) },
@@ -75,13 +80,11 @@ describe('전달 워커 (통합)', () => {
 				project_id: projectId,
 				source_id: source.id,
 				idempotency_key: `id:${randomUUID()}`,
-				headers: { 'content-type': 'application/json', 'x-toss-event': 'PAYMENT', host: 'api.munjigi.io' },
-				body: new Uint8Array(BODY),
+				method,
+				...encryptEventContent(cipher, { path: '', query: '', source_ip: '203.0.113.7', headers: { 'content-type': 'application/json', 'x-toss-event': 'PAYMENT', host: 'api.munjigi.io' }, body: BODY, ...content }),
 				content_type: 'application/json',
 				size: BODY.length,
-				source_ip: '203.0.113.7',
 				verified: true,
-				...options.event,
 			},
 		});
 		const delivery = await prisma.delivery.create({ data: { event_id: event.id, destination_id: destination.id, connection_id: connection.id } });
@@ -91,12 +94,18 @@ describe('전달 워커 (통합)', () => {
 	}
 	// 같은 소스·목적지·연결로 가는 delivery를 하나 더 만든다
 	async function another(fixture: Awaited<ReturnType<typeof setup>>) {
-		const event = await prisma.event.create({ data: { project_id: projectId, source_id: fixture.source.id, idempotency_key: `id:${randomUUID()}`, headers: {}, body: new Uint8Array(BODY), size: BODY.length } });
+		const event = await prisma.event.create({
+			data: { project_id: projectId, source_id: fixture.source.id, idempotency_key: `id:${randomUUID()}`, ...encryptEventContent(cipher, { path: '', query: '', source_ip: null, headers: {}, body: BODY }), size: BODY.length },
+		});
 		const delivery = await prisma.delivery.create({ data: { event_id: event.id, destination_id: fixture.destination.id, connection_id: fixture.connection.id } });
 		mine.add(delivery.id);
 		return delivery.id;
 	}
-	const state = (id: bigint) => prisma.delivery.findUniqueOrThrow({ where: { id }, include: { attempts: { orderBy: { attempt_no: 'asc' } } } });
+	// 시도의 응답 본문은 DB에 암호문으로 있다. 복호화해 response_body로 보여 주고, DB 값은 stored_response_body로 둔다
+	const state = async (id: bigint) => {
+		const row = await prisma.delivery.findUniqueOrThrow({ where: { id }, include: { attempts: { orderBy: { attempt_no: 'asc' } } } });
+		return { ...row, attempts: row.attempts.map((a) => ({ ...a, stored_response_body: a.response_body, response_body: decryptText(cipher, a.response_body) })) };
+	};
 	const enqueue = (id: bigint) => queue.enqueue([{ delivery_id: id, trigger: 'initial' }]);
 	const consume = () => runner.consumeOnce(50);
 	const streamLength = () => valkey.xlen(keys.stream);
@@ -170,8 +179,60 @@ describe('전달 워커 (통합)', () => {
 		expect(after).toMatchObject({ status: 'succeeded', attempt: 1, next_attempt_at: null, last_status_code: 200, last_error: null });
 		expect(after.attempts).toHaveLength(1);
 		expect(after.attempts[0]).toMatchObject({ attempt_no: 1, trigger: 'initial', status_code: 200, error: null, response_body: '{"ok":true}' });
+		// 응답 본문은 암호문으로 남는다
+		expect(Buffer.from(after.attempts[0]!.stored_response_body!).equals(Buffer.from('{"ok":true}'))).toBe(false);
 		// 끝난 항목은 큐에서 지워진다
 		expect(await streamLength()).toBe(0);
+	});
+
+	describe('받은 내용', () => {
+		const content = {
+			path: '/orders/42',
+			query: 'v=2&tag=a%20b',
+			source_ip: '203.0.113.7',
+			headers: { 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=abc' },
+			body: Buffer.concat([Buffer.from([0xff, 0xfe, 0x00]), Buffer.from('{"a":1}')]),
+		};
+
+		it('목적지가 받는 요청이 원본과 같다. 서명도 원본 바이트로 계산한다', async () => {
+			const { delivery } = await setup({ event: content });
+			expect(await worker.process({ delivery_id: delivery.id }, new Date(), 0.5)).toBe('succeeded');
+
+			const got = received[0]!;
+			expect(got.body.equals(content.body)).toBe(true);
+			expect(got.url).toBe('/webhooks/orders/42?v=2&tag=a%20b');
+			expect(got.headers).toMatchObject({ 'content-type': 'application/json', 'x-hub-signature-256': 'sha256=abc', 'x-munjigi-original-ip': '203.0.113.7' });
+			expect(got.headers['x-munjigi-signature']).toBe(createHmac('sha256', SECRET).update(content.body).digest('base64'));
+		});
+
+		it('load는 받은 내용을 복호화한 event를 만든다. 서명 키·목적지 헤더도 복호화된 값이다', async () => {
+			const { delivery } = await setup({ event: content });
+
+			const b = (await deliveries.load(delivery.id))!;
+			const fromEncrypted = b.event as Exclude<typeof b.event, 'undecryptable'>;
+			expect(fromEncrypted.body.equals(content.body)).toBe(true);
+			expect(fromEncrypted).toMatchObject({ method: 'POST', path: content.path, query: content.query, source_ip: '203.0.113.7', verified: true, headers: content.headers, source_name: '토스 결제' });
+			expect(b.project.signing_secret).toBe(SECRET);
+			expect(b.destination!.headers).toEqual({ Authorization: 'Bearer destination-token' });
+		});
+
+		it('받은 내용을 복호화하지 못하면 load는 던지지 않고 알리고, 워커는 보내지 않고 dead "복호화 실패"로 닫는다', async () => {
+			const { delivery, event } = await setup({ event: content });
+			await prisma.event.update({ where: { id: event.id }, data: { body: new Uint8Array(randomBytes(40)) } });
+
+			expect((await deliveries.load(delivery.id))!.event).toBe('undecryptable');
+			expect(await worker.process({ delivery_id: delivery.id }, new Date(), 0.5)).toBe('dead');
+			expect(received).toHaveLength(0);
+			const after = await state(delivery.id);
+			expect(after).toMatchObject({ status: 'dead', last_error: '복호화 실패', next_attempt_at: null, attempt: 0 });
+			expect(after.attempts).toHaveLength(0);
+		});
+
+		it('목적지 헤더를 복호화하지 못하면 지금처럼 load가 던진다', async () => {
+			const { delivery, destination } = await setup();
+			await prisma.destination.update({ where: { id: destination.id }, data: { headers_enc: randomBytes(40).toString('base64') } });
+			await expect(deliveries.load(delivery.id)).rejects.toThrow();
+		});
 	});
 
 	it('500이 반복되면 연결 설정대로 재시도하다 다 쓰면 dead로 남긴다', async () => {
@@ -252,7 +313,7 @@ describe('전달 워커 (통합)', () => {
 		await consume();
 		const failed = await state(down.delivery.id);
 		expect(failed).toMatchObject({ status: 'failed', last_status_code: null, last_error: 'ECONNREFUSED' });
-		expect(failed.attempts[0]).toMatchObject({ status_code: null, error: 'ECONNREFUSED', response_body: null });
+		expect(failed.attempts[0]).toMatchObject({ status_code: null, error: 'ECONNREFUSED', response_body: null, stored_response_body: null });
 
 		respond = (_incoming, response) => response.writeHead(302, { location: `${base}/elsewhere` }).end();
 		const redirected = await setup();

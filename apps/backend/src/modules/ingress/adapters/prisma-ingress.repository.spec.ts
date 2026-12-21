@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptJson, decryptText } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { newSlug } from '@/modules/sources/domain/slug';
 import type { NewEvent } from '../ports/ingress.repository';
@@ -86,21 +87,34 @@ describe('PrismaIngressRepository (통합)', () => {
 		expect(await repository.findSourceBySlug(open.slug)).toMatchObject({ suspended: true, signing_secret: null, signature_config: null, connections: [] });
 	});
 
-	it('storeEvent — event 한 줄과 목적지마다 pending delivery를 만든다. 본문은 받은 바이트 그대로다', async () => {
+	it('storeEvent — event 한 줄과 목적지마다 pending delivery를 만든다. 받은 내용은 암호문으로 남는다', async () => {
 		const body = Buffer.from([0xff, 0xfe, 0x00, 0x7b, 0x7d]);
 		const stored = await repository.storeEvent(event({ body, content_type: null, method: 'PUT', path: '/orders/42', query: 'v=2', source_ip: '203.0.113.7', verified: true }));
 		expect(stored.duplicate).toBe(false);
 		expect(stored.delivery_ids).toHaveLength(2);
 
 		const row = await prisma.event.findUniqueOrThrow({ where: { id: stored.event_id }, include: { deliveries: true } });
-		expect(Buffer.from(row.body).equals(body)).toBe(true);
-		expect(row).toMatchObject({ project_id: projectId, source_id: sourceId, size: 5, content_type: null, headers: { 'content-type': 'application/json' } });
-		expect(row).toMatchObject({ method: 'PUT', path: '/orders/42', query: 'v=2', source_ip: '203.0.113.7', verified: true });
+		expect(row).toMatchObject({ project_id: projectId, source_id: sourceId, size: 5, content_type: null, method: 'PUT', verified: true });
+		// 받은 내용은 평문 바이트와 다른 암호문이고, 복호화하면 넣은 값이다
+		const plain = { path: Buffer.from('/orders/42'), query: Buffer.from('v=2'), source_ip: Buffer.from('203.0.113.7'), headers: Buffer.from(JSON.stringify({ 'content-type': 'application/json' })), body };
+		for (const [key, bytes] of Object.entries(plain)) expect(Buffer.from(row[key as keyof typeof plain]!).equals(bytes)).toBe(false);
+		expect(cipher.decryptBytes(row.body).equals(body)).toBe(true);
+		expect(decryptText(cipher, row.path)).toBe('/orders/42');
+		expect(decryptText(cipher, row.query)).toBe('v=2');
+		expect(decryptText(cipher, row.source_ip)).toBe('203.0.113.7');
+		expect(decryptJson(cipher, row.headers)).toEqual({ 'content-type': 'application/json' });
 		// delivery마다 어느 연결에서 만들어졌는지 남는다
 		expect(row.deliveries.map((d) => ({ id: d.connection_id, destination_id: d.destination_id })).sort((a, b) => a.id! - b.id!)).toEqual([...connections].sort((a, b) => a.id - b.id));
 		expect(row.deliveries.map((d) => d.id).sort()).toEqual([...stored.delivery_ids].sort());
 		expect(row.deliveries.every((d) => d.status === 'pending' && d.attempt === 0 && d.next_attempt_at === null)).toBe(true);
 		expect(row.deliveries.map((d) => d.destination_id).sort()).toEqual([...destinationIds].sort());
+	});
+
+	it('storeEvent — source_ip가 없으면 NULL이다. 빈 경로도 암호문이다', async () => {
+		const stored = await repository.storeEvent(event({ source_ip: null }));
+		const row = await prisma.event.findUniqueOrThrow({ where: { id: stored.event_id } });
+		expect(row.source_ip).toBeNull();
+		expect(decryptText(cipher, row.path)).toBe('');
 	});
 
 	it('storeEvent — held면 delivery를 held로 만든다', async () => {
@@ -125,11 +139,13 @@ describe('PrismaIngressRepository (통합)', () => {
 		expect(await prisma.event.count({ where: { source_id: sourceId, idempotency_key: key } })).toBe(0);
 	});
 
-	it('recordRejection — 사유·헤더·크기를 남긴다', async () => {
+	it('recordRejection — 사유·크기는 평문, 헤더는 암호문으로 남긴다', async () => {
 		await repository.recordRejection({ project_id: projectId, source_id: sourceId, reason: 'signature_mismatch', headers: { 'x-signature': 'bad' }, size: 11 });
 
 		const rows = await prisma.rejected_request.findMany({ where: { source_id: sourceId } });
 		expect(rows).toHaveLength(1);
-		expect(rows[0]).toMatchObject({ project_id: projectId, reason: 'signature_mismatch', headers: { 'x-signature': 'bad' }, size: 11 });
+		expect(rows[0]).toMatchObject({ project_id: projectId, reason: 'signature_mismatch', size: 11 });
+		expect(Buffer.from(rows[0]!.headers).equals(Buffer.from(JSON.stringify({ 'x-signature': 'bad' })))).toBe(false);
+		expect(decryptJson(cipher, rows[0]!.headers)).toEqual({ 'x-signature': 'bad' });
 	});
 });

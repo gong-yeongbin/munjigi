@@ -122,6 +122,7 @@ type Actor =
 - `total`은 cursor 없는 첫 쪽에서만 같은 필터로 COUNT한다. cursor가 있으면 세지 않고 null.
 - 비밀 컬럼 `signing_secret_enc`, `billing_key_enc`, `key_hash`는 `select`·`omit`으로 뺀다.
 - 예외는 `destination.headers_enc`. adapter가 복호화하고 service가 비밀 값을 가려서 낸다.
+- 받은 웹훅 내용(`event`의 `path`·`query`·`source_ip`·`headers`·`body`, `rejected_request.headers`, `delivery_attempt.response_body`)도 예외다. 이름에 `_enc`가 없지만 암호문이고, adapter가 복호화해 같은 이름의 평문 필드로 채워 낸다. 근거는 `docs/adr/0008-payload-encryption.md`.
 - api_key 원문은 생성 응답에서 한 번만 준다.
 
 ## 오류

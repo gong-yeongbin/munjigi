@@ -1,7 +1,8 @@
 import type { delivery, delivery_attempt, DeliveryStatus, Plan } from '@prisma/client';
 
-// 대시보드·관리 API가 보는 delivery. 워커가 쓰는 port(delivery.repository.ts)와 다르다
-export type DeliveryDetail = delivery & { attempts: delivery_attempt[] };
+// 대시보드·관리 API가 보는 delivery. 워커가 쓰는 port(delivery.repository.ts)와 다르다.
+// 시도의 response_body는 DB에 암호문으로 있다. adapter가 복호화해 채운다
+export type DeliveryDetail = delivery & { attempts: (Omit<delivery_attempt, 'response_body'> & { response_body: string | null })[] };
 export type DeliveryFilter = { status?: DeliveryStatus; destination_id?: number; event_id?: bigint };
 // 일괄 재시도 조건. status는 필수다(dead·failed·canceled·held 중 하나)
 export type BulkRetryFilter = { status: 'dead' | 'failed' | 'canceled' | 'held'; destination_id?: number; created_after?: Date; created_before?: Date };

@@ -5,6 +5,8 @@ import request from 'supertest';
 import { AppModule } from '@/app.module';
 import type { ErrorBody } from '@/common/http/http-exception.filter';
 import { configureApp } from '@/common/configure-app';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { encryptEventContent } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { GOOGLE_ID_TOKEN_VERIFIER, type GoogleIdTokenVerifier, type GoogleProfile } from '@/modules/auth/ports/google-id-token.verifier';
 
@@ -15,6 +17,8 @@ export type TestApp = {
 	app: NestFastifyApplication;
 	prisma: PrismaService;
 	http: () => ReturnType<typeof request>;
+	// event를 prisma로 직접 만들 때 받은 내용(path·query·source_ip·headers·body) 컬럼. 인그레스처럼 암호화한다
+	eventContent: (content?: Partial<Parameters<typeof encryptEventContent>[1]>) => ReturnType<typeof encryptEventContent>;
 	login: () => Promise<LoggedIn>;
 	close: () => Promise<void>;
 };
@@ -57,7 +61,10 @@ export async function createTestApp(): Promise<TestApp> {
 		await app.close();
 	}
 
-	return { app, prisma, http: () => request(app.getHttpServer()), login, close };
+	const cipher = app.get(CipherService);
+	const eventContent: TestApp['eventContent'] = (content = {}) => encryptEventContent(cipher, { path: '', query: '', source_ip: null, headers: {}, body: Buffer.alloc(2), ...content });
+
+	return { app, prisma, http: () => request(app.getHttpServer()), eventContent, login, close };
 }
 
 // supertest의 body는 any다. 응답 형식을 타입으로 못 박는다

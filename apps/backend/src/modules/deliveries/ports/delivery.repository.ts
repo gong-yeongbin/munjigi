@@ -9,7 +9,9 @@ export type DeliveryContext = {
 	attempt: number;
 	// 첫 시도 시각으로 본다. 1주일 상한의 기준이다
 	created_at: Date;
-	event: {
+	// 'undecryptable'이면 event의 받은 내용(암호문)을 복호화하지 못했다(키가 다르거나 변조). 보낼 수 없다
+	event:
+		| {
 		id: bigint;
 		method: string;
 		path: string;
@@ -20,7 +22,8 @@ export type DeliveryContext = {
 		body: Buffer;
 		// 소스가 지워졌으면 null
 		source_name: string | null;
-	};
+		  }
+		| 'undecryptable';
 	project: { id: number; user_id: number; suspended: boolean; signing_secret: string };
 	// 목적지나 연결이 지워졌으면 null. 그 delivery는 보내지 않고 닫는다
 	destination: { id: number; name: string; url: string; headers: Record<string, string>; timeout_ms: number; concurrency: number } | null;

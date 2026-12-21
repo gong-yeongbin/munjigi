@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import type { event, Prisma } from '@prisma/client';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptEventContent, encryptEventContent } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import type { EventDetail, EventFilter, EventRepository, EventRow, NewReplay, ReplaySource } from '../ports/event.repository';
 
@@ -14,28 +17,38 @@ const where = (projectId: number, filter: EventFilter) => ({
 
 @Injectable()
 export class PrismaEventRepository implements EventRepository {
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly cipher: CipherService,
+	) {}
 
-	list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number): Promise<EventRow[]> {
-		return this.prisma.event.findMany({
+	// 받은 내용(path·query·source_ip·headers)을 복호화해 같은 이름의 평문 필드로 바꾼다. 복호화 실패는 던진다(500)
+	private toRow<T extends Omit<event, 'body'>>(row: T) {
+		return { ...row, ...decryptEventContent<Prisma.JsonValue>(this.cipher, row) };
+	}
+
+	async list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number): Promise<EventRow[]> {
+		const rows = await this.prisma.event.findMany({
 			where: { ...where(projectId, filter), ...(cursor === null ? {} : { id: { lt: cursor } }) },
 			omit: WITHOUT_BODY,
 			orderBy: { id: 'desc' },
 			take,
 		});
+		return rows.map((row) => this.toRow(row));
 	}
 
 	count(projectId: number, filter: EventFilter): Promise<number> {
 		return this.prisma.event.count({ where: where(projectId, filter) });
 	}
 
-	find(projectId: number, id: bigint): Promise<EventDetail | null> {
-		return this.prisma.event.findFirst({ where: { id, project_id: projectId }, omit: WITHOUT_BODY, include: { deliveries: { orderBy: { id: 'asc' } } } });
+	async find(projectId: number, id: bigint): Promise<EventDetail | null> {
+		const row = await this.prisma.event.findFirst({ where: { id, project_id: projectId }, omit: WITHOUT_BODY, include: { deliveries: { orderBy: { id: 'asc' } } } });
+		return row && this.toRow(row);
 	}
 
 	async findBody(projectId: number, id: bigint): Promise<{ body: Buffer; content_type: string | null } | null> {
 		const row = await this.prisma.event.findFirst({ where: { id, project_id: projectId }, select: { body: true, content_type: true } });
-		return row && { body: Buffer.from(row.body), content_type: row.content_type };
+		return row && { body: this.cipher.decryptBytes(row.body), content_type: row.content_type };
 	}
 
 	async findForReplay(projectId: number, id: bigint): Promise<ReplaySource | null> {
@@ -47,18 +60,20 @@ export class PrismaEventRepository implements EventRepository {
 			},
 		});
 		if (!row) return null;
-		const { source, project, ...event } = row;
+		const { source, project, body, ...event } = row;
 		return {
-			event,
+			event: { ...this.toRow(event), body: this.cipher.decryptBytes(body) },
 			source: source && { id: source.id, connections: source.connections.map((c) => ({ id: c.id, destination_id: c.destination_id, paused: c.paused_at !== null })) },
 			project: { user_id: project.user.id, plan: project.user.plan, suspended: project.suspended_at !== null },
 		};
 	}
 
 	storeReplay(replay: NewReplay): Promise<{ event: EventRow; delivery_ids: bigint[] }> {
-		const { connections, body, ...columns } = replay;
+		const { connections, path, query, source_ip, headers, body, ...columns } = replay;
+		// 인그레스와 같이 받은 내용은 암호화해 넣는다
+		const content = encryptEventContent(this.cipher, { path, query, source_ip, headers, body });
 		return this.prisma.$transaction(async (tx) => {
-			const created = await tx.event.create({ data: { ...columns, body: new Uint8Array(body), size: body.length }, omit: WITHOUT_BODY });
+			const created = this.toRow(await tx.event.create({ data: { ...columns, ...content, size: body.length }, omit: WITHOUT_BODY }));
 			const deliveries = await tx.delivery.createManyAndReturn({
 				data: connections.map((connection) => ({ event_id: created.id, destination_id: connection.destination_id, connection_id: connection.id })),
 				select: { id: true },

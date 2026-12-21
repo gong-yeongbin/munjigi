@@ -1,14 +1,15 @@
 import type { delivery, event, Plan, Prisma } from '@prisma/client';
 
 // 목록·상세에 주는 event. 본문은 빼고 준다(최대 10MiB의 바이트라 JSON에 넣지 않는다). 본문은 GET .../body로 따로 준다
-export type EventRow = Omit<event, 'body'>;
+// 받은 내용(path·query·source_ip·headers)은 DB에 암호문으로 있다. adapter가 복호화해 평문으로 채운다
+export type EventRow = Omit<event, 'body' | 'path' | 'query' | 'source_ip' | 'headers'> & { path: string; query: string; source_ip: string | null; headers: Prisma.JsonValue };
 // 상세는 그 event의 delivery도 같이 준다
 export type EventDetail = EventRow & { deliveries: delivery[] };
 export type EventFilter = { source_id?: number; received_after?: Date; received_before?: Date };
 
 // 리플레이 판단에 필요한 것. 소스가 지워졌으면 source는 null이다
 export type ReplaySource = {
-	event: event;
+	event: EventRow & { body: Buffer };
 	source: { id: number; connections: { id: number; destination_id: number; paused: boolean }[] } | null;
 	project: { user_id: number; plan: Plan; suspended: boolean };
 };

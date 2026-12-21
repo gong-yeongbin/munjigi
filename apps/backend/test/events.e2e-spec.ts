@@ -1,4 +1,6 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
+import { CipherService } from '@/infra/cipher/cipher.service';
 import { ValkeyService } from '@/infra/valkey/valkey.service';
 import { DELIVERY_STREAM } from '@/modules/deliveries/adapters/valkey-delivery.queue';
 import type { EventDetailDto, EventDto, EventPageDto } from '@/modules/events/dto/event.dto';
@@ -23,6 +25,12 @@ describe('events (e2e)', () => {
 	const list = async (query = '', as = owner) => (await t.http().get(path(projectId, query)).set(auth(as)).expect(200)).body as EventPageDto;
 	const usage = async (who: LoggedIn) => Number((await valkey.get(usageKey(who.user_id, usagePeriod(new Date())))) ?? 0);
 	const receive = async (slug: string, body: string, rest = '') => ((await t.http().put(`/in/${slug}${rest}`).set('Content-Type', 'application/json').set('X-Vendor', 'toss').send(body).expect(200)).body as { id: string }).id;
+	const bytesOf = (request: ReturnType<ReturnType<TestApp['http']>['get']>) =>
+		request.buffer(true).parse((res, cb) => {
+			const chunks: Buffer[] = [];
+			res.on('data', (chunk: Buffer) => chunks.push(chunk));
+			res.on('end', () => cb(null, Buffer.concat(chunks)));
+		});
 	const queuedIds = async () => (await valkey.xrevrange(DELIVERY_STREAM, '+', '-', 'COUNT', 1000)).map(([, fields]) => fields[1]);
 
 	beforeAll(async () => {
@@ -48,7 +56,7 @@ describe('events (e2e)', () => {
 			first = await receive(source.slug, BODY);
 			second = await receive(source.slug, '{"order":2}', '/orders/42?v=2');
 			// 같은 user의 다른 project 이벤트. 총 건수에 들어가지 않아야 한다
-			await t.prisma.event.create({ data: { project_id: otherProjectId, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2 } });
+			await t.prisma.event.create({ data: { project_id: otherProjectId, idempotency_key: `k:${randomUUID()}`, ...t.eventContent(), size: 2 } });
 		});
 
 		it('목록을 최근 것부터 준다. 본문은 없고 크기만 있다.', async () => {
@@ -86,14 +94,65 @@ describe('events (e2e)', () => {
 		});
 
 		it('본문은 받은 바이트와 Content-Type 그대로 준다', async () => {
-			const response = await t.http().get(path(projectId, `/${first}/body`)).set(auth(owner)).buffer(true).parse((res, cb) => {
-				const chunks: Buffer[] = [];
-				res.on('data', (chunk: Buffer) => chunks.push(chunk));
-				res.on('end', () => cb(null, Buffer.concat(chunks)));
-			});
+			const response = await bytesOf(t.http().get(path(projectId, `/${first}/body`)).set(auth(owner)));
 			expect(response.status).toBe(200);
 			expect(response.headers['content-type']).toBe('application/json');
 			expect((response.body as Buffer).toString()).toBe(BODY);
+
+			// 글자가 아닌 바이트, 빈 본문도 그대로다
+			const binary = Buffer.concat([Buffer.from([0xff, 0xfe, 0x00]), Buffer.from(randomUUID())]);
+			const binaryId = ((await t.http().post(`/in/${source.slug}`).set('Content-Type', 'application/x-custom').send(binary).expect(200)).body as { id: string }).id;
+			const emptyId = ((await t.http().delete(`/in/${source.slug}/gone`).expect(200)).body as { id: string }).id;
+			const binaryBody = await bytesOf(t.http().get(path(projectId, `/${binaryId}/body`)).set(auth(owner))).expect(200);
+			expect((binaryBody.body as Buffer).equals(binary)).toBe(true);
+			expect(binaryBody.headers['content-type']).toBe('application/x-custom');
+			expect(((await bytesOf(t.http().get(path(projectId, `/${emptyId}/body`)).set(auth(owner))).expect(200)).body as Buffer)).toHaveLength(0);
+			await t.prisma.event.deleteMany({ where: { id: { in: [BigInt(binaryId), BigInt(emptyId)] } } });
+		});
+
+		it('응답 키는 EventDto 필드와 같고 body·_enc가 없다. Swagger 스키마에도 _enc가 없다', async () => {
+			const page = await list('', owner);
+			const fields = ['id', 'project_id', 'source_id', 'idempotency_key', 'method', 'path', 'query', 'source_ip', 'verified', 'headers', 'content_type', 'size', 'received_at'];
+			for (const row of page.data) expect(Object.keys(row).sort()).toEqual([...fields].sort());
+			expect(page.data[0]!.source_ip).toMatch(/127\.0\.0\.1|::1/);
+			const detail = (await t.http().get(path(projectId, `/${first}`)).set(auth(owner)).expect(200)).body as EventDetailDto;
+			expect(Object.keys(detail).sort()).toEqual([...fields, 'deliveries'].sort());
+
+			const schemas = ((await t.http().get('/docs-json').expect(200)).body as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }).components.schemas;
+			expect(Object.keys(schemas.EventDto!.properties).sort()).toEqual([...fields].sort());
+			expect(Object.keys(schemas.EventDetailDto!.properties).filter((k) => k.endsWith('_enc'))).toEqual([]);
+		});
+
+		it('받은 내용을 복호화하지 못하면 목록·상세·본문·리플레이가 500 internal_error. 로그를 남기고 사용량은 그대로다', async () => {
+			const received = await receive(source.slug, '{"order":"broken"}', '/secret?token=abc');
+			const headersBroken = BigInt(received);
+			await t.prisma.event.update({ where: { id: headersBroken }, data: { headers: new Uint8Array(randomBytes(40)) } });
+			const bodyBroken = BigInt(await receive(source.slug, '{"order":"broken-body"}'));
+			await t.prisma.event.update({ where: { id: bodyBroken }, data: { body: new Uint8Array(randomBytes(40)) } });
+			const error = vi.spyOn(Logger.prototype, 'error');
+			const used = await usage(owner);
+			const events = await t.prisma.event.count({ where: { project_id: projectId } });
+			try {
+				const responses = [
+					await t.http().get(path(projectId)).set(auth(owner)),
+					await t.http().get(path(projectId, `/${headersBroken}`)).set(auth(owner)),
+					await bytesOf(t.http().get(path(projectId, `/${bodyBroken}/body`)).set(auth(owner))),
+					await t.http().post(path(projectId, `/${headersBroken}/replay`)).set(auth(owner)),
+					await t.http().post(path(projectId, `/${bodyBroken}/replay`)).set(auth(owner)),
+				];
+				for (const response of responses) {
+					expect(response.status).toBe(500);
+					const text = Buffer.isBuffer(response.body) ? response.body.toString() : JSON.stringify(response.body);
+					expect(JSON.parse(text)).toEqual({ code: 'internal_error', message: '서버 오류가 발생했습니다.' });
+					expect(text).not.toContain('secret');
+				}
+				expect(error.mock.calls.some(([entry]) => (entry as { user_id?: number }).user_id === owner.user_id && (entry as { err?: unknown }).err instanceof Error)).toBe(true);
+				expect(await usage(owner)).toBe(used);
+				expect(await t.prisma.event.count({ where: { project_id: projectId } })).toBe(events);
+			} finally {
+				error.mockRestore();
+				await t.prisma.event.deleteMany({ where: { id: { in: [headersBroken, bodyBroken] } } });
+			}
 		});
 
 		it('목록 커서로 두 페이지 순회 후 next_cursor null. 총 건수는 첫 쪽에만 있고 커서 쪽은 null', async () => {
@@ -114,7 +173,7 @@ describe('events (e2e)', () => {
 		});
 
 		it('다른 project의 이벤트는 404(본문도), 남의 project는 404, 토큰이 없으면 401', async () => {
-			const other = await t.prisma.event.create({ data: { project_id: otherProjectId, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2 } });
+			const other = await t.prisma.event.create({ data: { project_id: otherProjectId, idempotency_key: `k:${randomUUID()}`, ...t.eventContent(), size: 2 } });
 			expect(errorOf(await t.http().get(path(projectId, `/${other.id}`)).set(auth(owner)).expect(404)).code).toBe('event_not_found');
 			expect(errorOf(await t.http().get(path(projectId, `/${other.id}/body`)).set(auth(owner)).expect(404)).code).toBe('event_not_found');
 			await t.http().get(path(projectId)).set(auth(outsider)).expect(404);
@@ -138,7 +197,11 @@ describe('events (e2e)', () => {
 			expect(await usage(owner)).toBe(used + 2);
 
 			const stored = await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt(replayed.id) }, include: { deliveries: true } });
-			expect(Buffer.from(stored.body).toString()).toBe('{"order":"replay"}');
+			// 새 event도 받은 내용은 암호문이다
+			expect(Buffer.from(stored.body).toString()).not.toBe('{"order":"replay"}');
+			expect(t.app.get(CipherService).decryptBytes(stored.body).toString()).toBe('{"order":"replay"}');
+			expect(((await bytesOf(t.http().get(path(projectId, `/${replayed.id}/body`)).set(auth(owner))).expect(200)).body as Buffer).toString()).toBe('{"order":"replay"}');
+			expect(Object.keys(replayed).filter((k) => k.endsWith('_enc'))).toEqual([]);
 			expect(stored.deliveries.map((d) => d.destination_id).sort()).toEqual([destinationId, added.id].sort());
 			const ids = await queuedIds();
 			for (const d of stored.deliveries) expect(ids).toContain(d.id.toString());
@@ -149,7 +212,7 @@ describe('events (e2e)', () => {
 
 		it('소스가 지워진 이벤트는 409 source_deleted, 연결이 없으면 409 no_connection. 사용량은 그대로', async () => {
 			const lonely = await t.prisma.source.create({ data: { project_id: projectId, slug: newSlug(), name: 'lonely' } });
-			const event = await t.prisma.event.create({ data: { project_id: projectId, source_id: lonely.id, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2 } });
+			const event = await t.prisma.event.create({ data: { project_id: projectId, source_id: lonely.id, idempotency_key: `k:${randomUUID()}`, ...t.eventContent(), size: 2 } });
 			const used = await usage(owner);
 			expect(errorOf(await t.http().post(path(projectId, `/${event.id}/replay`)).set(auth(owner)).expect(409)).code).toBe('no_connection');
 			await t.prisma.source.delete({ where: { id: lonely.id } });
@@ -163,7 +226,7 @@ describe('events (e2e)', () => {
 			const freeSource = await t.prisma.source.create({ data: { project_id: freeProject.id, slug: newSlug(), name: 's' } });
 			const freeDestination = await t.prisma.destination.create({ data: { project_id: freeProject.id, name: 'd', url: 'https://example.com/free' } });
 			await t.prisma.connection.create({ data: { source_id: freeSource.id, destination_id: freeDestination.id } });
-			const event = await t.prisma.event.create({ data: { project_id: freeProject.id, source_id: freeSource.id, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2 } });
+			const event = await t.prisma.event.create({ data: { project_id: freeProject.id, source_id: freeSource.id, idempotency_key: `k:${randomUUID()}`, ...t.eventContent(), size: 2 } });
 			const freePath = `/projects/${freeProject.id}/events/${event.id}/replay`;
 
 			await valkey.set(usageKey(free.user_id, usagePeriod(new Date())), 10_000);

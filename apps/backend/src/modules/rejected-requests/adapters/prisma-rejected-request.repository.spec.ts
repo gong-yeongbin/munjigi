@@ -1,21 +1,27 @@
+import { randomBytes } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { RejectionReason } from '@prisma/client';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { encryptJson } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { newSlug } from '@/modules/sources/domain/slug';
 import { PrismaRejectedRequestRepository } from './prisma-rejected-request.repository';
 
 // adapter는 docker compose의 postgres 위에서 통합으로 본다(`pnpm docker:up && pnpm db:deploy` 선행).
 describe('PrismaRejectedRequestRepository (통합)', () => {
-	const prisma = new PrismaService(new ConfigService({ DATABASE_URL: process.env.DATABASE_URL }));
-	const rejections = new PrismaRejectedRequestRepository(prisma);
+	const config = new ConfigService({ DATABASE_URL: process.env.DATABASE_URL, ENCRYPTION_KEY: process.env.ENCRYPTION_KEY });
+	const prisma = new PrismaService(config);
+	const cipher = new CipherService(config);
+	const rejections = new PrismaRejectedRequestRepository(prisma, cipher);
 	let userId: number;
 	let projectId: number;
 	let otherProjectId: number;
 	let sourceA: number;
 	let sourceB: number;
 
+	// 인그레스처럼 헤더를 암호화해 넣는다
 	const record = (project_id: number, source_id: number, reason: RejectionReason) =>
-		prisma.rejected_request.create({ data: { project_id, source_id, reason, headers: { 'x-signature': 'bad' }, size: 11 } });
+		prisma.rejected_request.create({ data: { project_id, source_id, reason, headers: encryptJson(cipher, { 'x-signature': 'bad' }), size: 11 } });
 
 	beforeAll(async () => {
 		userId = (await prisma.user.create({ data: { email: `rejected-${Date.now()}@test.munjigi.local`, name: 'rejected 테스트', plan: 'pro' } })).id;
@@ -57,6 +63,15 @@ describe('PrismaRejectedRequestRepository (통합)', () => {
 		expect(await rejections.count(projectId, {})).toBe(3);
 		expect(await rejections.count(projectId, { source_id: sourceA })).toBe(2);
 		expect(await rejections.count(projectId, { reason: 'signature_mismatch' })).toBe(2);
+	});
+
+	it('list — 헤더 암호문이 변조됐으면 던진다', async () => {
+		const broken = await prisma.rejected_request.create({ data: { project_id: projectId, source_id: sourceA, reason: 'signature_missing', headers: new Uint8Array(randomBytes(40)), size: 3 } });
+		try {
+			await expect(rejections.list(projectId, {}, null, 100)).rejects.toThrow();
+		} finally {
+			await prisma.rejected_request.delete({ where: { id: broken.id } });
+		}
 	});
 
 	it('소스를 지워도 기록은 남고 source_id가 비워진다', async () => {

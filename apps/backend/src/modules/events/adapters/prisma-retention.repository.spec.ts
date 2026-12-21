@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import type { Plan } from '@prisma/client';
 import { PrismaService } from '@/infra/prisma/prisma.service';
@@ -19,7 +19,9 @@ describe('PrismaRetentionRepository (통합)', () => {
 	const orgs: number[] = [];
 
 	// 플랜별 조직 하나에 project·source·destination·연결을 만들고, daysAgo일 전에 받은 event(delivery·attempt 포함)와 거부 기록을 하나씩 만든다
+	// 받은 내용(암호문 컬럼)은 지울 때 보지 않으므로 아무 바이트면 된다
 	async function setup(plan: Plan, daysAgo: number[]) {
+		const enc = () => new Uint8Array(randomBytes(30));
 		const org = await prisma.user.create({ data: { email: `u-${Date.now().toString(36)}${Math.random().toString(36).slice(2)}@test.munjigi.local`, name: `retention ${plan}`, plan } });
 		orgs.push(org.id);
 		const project = await prisma.project.create({ data: { user_id: org.id, name: 'p' } });
@@ -28,10 +30,10 @@ describe('PrismaRetentionRepository (통합)', () => {
 		const events = new Map<number, bigint>();
 		for (const days of daysAgo) {
 			const received_at = new Date(now.getTime() - days * DAY);
-			const event = await prisma.event.create({ data: { project_id: project.id, source_id: source.id, idempotency_key: `k:${randomUUID()}`, headers: {}, body: new Uint8Array(2), size: 2, received_at } });
+			const event = await prisma.event.create({ data: { project_id: project.id, source_id: source.id, idempotency_key: `k:${randomUUID()}`, path: enc(), query: enc(), source_ip: enc(), headers: enc(), body: enc(), size: 2, received_at } });
 			const delivery = await prisma.delivery.create({ data: { event_id: event.id, destination_id: destination.id, status: 'succeeded', attempt: 1 } });
-			await prisma.delivery_attempt.create({ data: { delivery_id: delivery.id, attempt_no: 1, trigger: 'initial', status_code: 200, duration_ms: 1 } });
-			await prisma.rejected_request.create({ data: { project_id: project.id, source_id: source.id, reason: 'no_connection', headers: {}, size: 2, received_at } });
+			await prisma.delivery_attempt.create({ data: { delivery_id: delivery.id, attempt_no: 1, trigger: 'initial', status_code: 200, duration_ms: 1, response_body: enc() } });
+			await prisma.rejected_request.create({ data: { project_id: project.id, source_id: source.id, reason: 'no_connection', headers: enc(), size: 2, received_at } });
 			events.set(days, event.id);
 		}
 		return { project: project.id, events };

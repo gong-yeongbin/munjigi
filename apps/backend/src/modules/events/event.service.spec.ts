@@ -1,5 +1,4 @@
 import { ConflictException, ForbiddenException, HttpException, Logger, NotFoundException } from '@nestjs/common';
-import type { event } from '@prisma/client';
 import type { DeliveryQueue, QueuedDelivery } from '@/modules/deliveries/ports/delivery.queue';
 import type { IngressCounters } from '@/modules/ingress/ports/ingress.counters';
 import { EventService } from './event.service';
@@ -24,7 +23,8 @@ const row = {
 	size: BODY.length,
 	received_at: new Date('2026-10-01T00:00:00Z'),
 };
-const original: event = { ...row, body: new Uint8Array(BODY) };
+// adapter가 복호화해 준 평문 event
+const original: ReplaySource['event'] = { ...row, body: BODY };
 
 // port를 in-memory fake로 둔다
 class FakeEvents implements EventRepository {

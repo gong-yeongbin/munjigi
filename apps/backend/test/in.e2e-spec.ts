@@ -1,7 +1,10 @@
 import { createHmac, randomUUID } from 'node:crypto';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptEventContent, decryptJson } from '@/infra/cipher/encrypted-column';
 import { ValkeyService } from '@/infra/valkey/valkey.service';
 import { DELIVERY_STREAM } from '@/modules/deliveries/adapters/valkey-delivery.queue';
 import { heldKey, usageKey } from '@/modules/ingress/adapters/valkey-ingress.counters';
+import { idempotencyKey } from '@/modules/ingress/domain/idempotency';
 import { usagePeriod } from '@/modules/ingress/domain/usage-period';
 import { newSlug } from '@/modules/sources/domain/slug';
 import type { SourceDto } from '@/modules/sources/dto/get-source.dto';
@@ -23,7 +26,16 @@ describe('in (e2e) — 웹훅 수신', () => {
 	const unique = () => JSON.stringify({ order: randomUUID() });
 	const usage = async (who: LoggedIn) => Number((await valkey.get(usageKey(who.user_id, usagePeriod(new Date())))) ?? 0);
 	const eventsOf = (sourceId: number) => t.prisma.event.count({ where: { source_id: sourceId } });
-	const rejectionsOf = (sourceId: number) => t.prisma.rejected_request.findMany({ where: { source_id: sourceId }, orderBy: { id: 'asc' } });
+	const rejectionsOf = async (sourceId: number) => {
+		const rows = await t.prisma.rejected_request.findMany({ where: { source_id: sourceId }, orderBy: { id: 'asc' } });
+		return rows.map((row) => ({ ...row, headers: decryptJson(t.app.get(CipherService), row.headers), stored_headers: row.headers }));
+	};
+	// 저장된 event를 읽어 받은 내용을 복호화해 붙인다. raw는 DB 행 그대로다
+	async function storedEvent(id: bigint | string) {
+		const cipher = t.app.get(CipherService);
+		const raw = await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt(id) }, include: { deliveries: true } });
+		return { ...raw, ...decryptEventContent<Record<string, string>>(cipher, raw), body: cipher.decryptBytes(raw.body), raw };
+	}
 
 	// 소스 하나를 만들고 목적지 count곳에 잇는다
 	async function source(project: number, destinations: number, signature?: object) {
@@ -62,8 +74,11 @@ describe('in (e2e) — 웹훅 수신', () => {
 		const response = await t.http().post(`/in/${open.slug}`).set('Content-Type', 'application/json; charset=utf-8').set('X-Toss-Event', 'PAYMENT').send(raw).expect(200);
 		const id = BigInt((response.body as { id: string }).id);
 
-		const event = await t.prisma.event.findUniqueOrThrow({ where: { id }, include: { deliveries: true } });
-		expect(Buffer.from(event.body).toString('utf8')).toBe(raw);
+		const event = await storedEvent(id);
+		expect(event.body.toString('utf8')).toBe(raw);
+		// DB 행의 받은 내용은 암호문이다
+		expect(Buffer.from(event.raw.body).toString('utf8')).not.toContain('공백과 줄바꿈');
+		expect(Buffer.from(event.raw.headers).toString('utf8')).not.toContain('PAYMENT');
 		expect(event).toMatchObject({ project_id: projectId, source_id: open.id, content_type: 'application/json; charset=utf-8', size: Buffer.byteLength(raw) });
 		expect(event.headers).toMatchObject({ 'content-type': 'application/json; charset=utf-8', 'x-toss-event': 'PAYMENT' });
 		expect(event.deliveries).toHaveLength(2);
@@ -77,21 +92,26 @@ describe('in (e2e) — 웹훅 수신', () => {
 	it('같은 본문을 두 번 보내면 event 1건·delivery 2건이고 같은 id로 답한다', async () => {
 		const body = unique();
 		const first = (await json(open.slug, body).expect(200)).body as { id: string };
+		const used = await usage(owner);
 		const again = (await json(open.slug, body).expect(200)).body as { id: string };
 
 		expect(again.id).toBe(first.id);
+		// 두 번째 요청은 사용량을 올리지 않고, 그 멱등 키의 event는 1건이다
+		expect(await usage(owner)).toBe(used);
+		const key = (await storedEvent(first.id)).idempotency_key;
+		expect(await t.prisma.event.count({ where: { source_id: open.id, idempotency_key: key } })).toBe(1);
 		expect(await t.prisma.delivery.count({ where: { event_id: BigInt(first.id) } })).toBe(2);
 	});
 
 	it('깨진 JSON, 모르는 Content-Type, 글자가 아닌 바이트도 받은 그대로 저장한다', async () => {
 		const broken = `{not json ${randomUUID()}`;
 		const brokenId = ((await json(open.slug, broken).expect(200)).body as { id: string }).id;
-		expect(Buffer.from((await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt(brokenId) } })).body).toString()).toBe(broken);
+		expect((await storedEvent(brokenId)).body.toString()).toBe(broken);
 
 		const binary = Buffer.concat([Buffer.from([0xff, 0xfe, 0x00]), Buffer.from(randomUUID())]);
 		const binaryId = ((await t.http().post(`/in/${open.slug}`).set('Content-Type', 'application/x-custom').send(binary).expect(200)).body as { id: string }).id;
-		const stored = await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt(binaryId) } });
-		expect(Buffer.from(stored.body).equals(binary)).toBe(true);
+		const stored = await storedEvent(binaryId);
+		expect(stored.body.equals(binary)).toBe(true);
 		expect(stored.content_type).toBe('application/x-custom');
 	});
 
@@ -113,6 +133,7 @@ describe('in (e2e) — 웹훅 수신', () => {
 			const again = await json(signed.slug, retry).set('X-Hub-Signature-256', sign(retry)).set('X-GitHub-Delivery', delivery).expect(200);
 			expect((again.body as { id: string }).id).toBe((first.body as { id: string }).id);
 			expect(await usage(owner)).toBe(used + 1);
+			expect((await storedEvent((first.body as { id: string }).id)).idempotency_key).toBe(`id:${delivery}`);
 		});
 
 		it('서명이 틀리거나 없으면 401 invalid_signature. 저장하지 않고 사용량에 넣지 않고, 거부 기록에 사유와 헤더만 남긴다', async () => {
@@ -129,7 +150,8 @@ describe('in (e2e) — 웹훅 수신', () => {
 			const rejections = await rejectionsOf(signed.id);
 			expect(rejections.map((r) => r.reason)).toEqual(['signature_mismatch', 'signature_missing']);
 			expect(rejections[0]).toMatchObject({ project_id: projectId, size: Buffer.byteLength(body), headers: { 'x-hub-signature-256': sign('other body') } });
-			// 본문은 어디에도 남지 않는다
+			// 헤더는 암호문으로 있고, 본문은 어디에도 남지 않는다
+			expect(rejections.every((r) => !Buffer.from(r.stored_headers).toString('utf8').includes('x-hub-signature-256'))).toBe(true);
 			expect(JSON.stringify(rejections.map((r) => r.headers))).not.toContain(body);
 			expect(rejections[0]).not.toHaveProperty('body');
 		});
@@ -232,28 +254,34 @@ describe('in (e2e) — 웹훅 수신', () => {
 			for (const method of ['put', 'patch', 'delete'] as const) {
 				const body = unique();
 				const response = await t.http()[method](`/in/${open.slug}/orders/42/items?v=2&tag=a%20b`).set('Content-Type', 'application/json').send(body).expect(200);
-				const event = await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt((response.body as { id: string }).id) } });
+				const event = await storedEvent((response.body as { id: string }).id);
 
 				expect(event).toMatchObject({ method: method.toUpperCase(), path: '/orders/42/items', query: 'v=2&tag=a%20b' });
 				expect(event.source_ip).toMatch(/127\.0\.0\.1|::1/);
-				expect(Buffer.from(event.body).toString()).toBe(body);
+				expect(event.body.toString()).toBe(body);
+				expect(Buffer.from(event.raw.path).equals(Buffer.from('/orders/42/items'))).toBe(false);
 			}
 		});
 
 		it('경로 없이 온 POST는 path와 query가 빈 문자열이다', async () => {
 			const response = await json(open.slug, unique()).expect(200);
-			const event = await t.prisma.event.findUniqueOrThrow({ where: { id: BigInt((response.body as { id: string }).id) } });
+			const event = await storedEvent((response.body as { id: string }).id);
 			expect(event).toMatchObject({ method: 'POST', path: '', query: '' });
 		});
 
 		it('본문이 같아도 경로가 다르면 다른 이벤트다', async () => {
 			const body = unique();
-			const a = (await t.http().post(`/in/${open.slug}/a`).set('Content-Type', 'application/json').send(body).expect(200)).body as { id: string };
+			const a = (await t.http().post(`/in/${open.slug}/a?x=1`).set('Content-Type', 'application/json').send(body).expect(200)).body as { id: string };
 			const b = (await t.http().post(`/in/${open.slug}/b`).set('Content-Type', 'application/json').send(body).expect(200)).body as { id: string };
-			const again = (await t.http().post(`/in/${open.slug}/a`).set('Content-Type', 'application/json').send(body).expect(200)).body as { id: string };
+			const again = (await t.http().post(`/in/${open.slug}/a?x=1`).set('Content-Type', 'application/json').send(body).expect(200)).body as { id: string };
 
 			expect(b.id).not.toBe(a.id);
 			expect(again.id).toBe(a.id);
+			// 멱등 키는 저장 전 평문으로 계산한 값이다
+			const stored = await storedEvent(a.id);
+			expect(stored).toMatchObject({ path: '/a', query: 'x=1' });
+			expect(stored.idempotency_key).toMatch(/^sha256:[0-9a-f]+$/);
+			expect(stored.idempotency_key).toBe(idempotencyKey(undefined, { method: 'POST', path: '/a', query: 'x=1', headers: stored.headers, body: stored.body }));
 		});
 
 		it('GET은 405 method_not_allowed. 저장하지 않는다', async () => {

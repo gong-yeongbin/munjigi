@@ -11,6 +11,17 @@ const ID = 345n;
 const BODY = Buffer.from('{"order":1}');
 // 흩뜨림 없음
 const MID = 0.5;
+const EVENT = {
+	id: 120n,
+	method: 'POST',
+	path: '',
+	query: '',
+	source_ip: '203.0.113.7',
+	verified: true,
+	headers: { 'content-type': 'application/json', host: 'api.munjigi.io', 'x-hub-signature-256': 'sha256=abc' },
+	body: BODY,
+	source_name: 'github',
+};
 
 // port를 in-memory fake로 둔다. 근거는 context-notes.md "계층별 테스트".
 class FakeDeliveries implements Pick<DeliveryRepository, 'load' | 'recordAttempt' | 'close' | 'defer'> {
@@ -19,17 +30,7 @@ class FakeDeliveries implements Pick<DeliveryRepository, 'load' | 'recordAttempt
 		status: 'pending',
 		attempt: 0,
 		created_at: NOW,
-		event: {
-			id: 120n,
-			method: 'POST',
-			path: '',
-			query: '',
-			source_ip: '203.0.113.7',
-			verified: true,
-			headers: { 'content-type': 'application/json', host: 'api.munjigi.io', 'x-hub-signature-256': 'sha256=abc' },
-			body: BODY,
-			source_name: 'github',
-		},
+		event: EVENT,
 		project: { id: 10, user_id: 1, suspended: false, signing_secret: 'rdsec_key' },
 		destination: { id: 7, name: 'orders', url: 'https://api.example.com/webhooks', headers: { Authorization: 'Bearer token' }, timeout_ms: 5000, concurrency: 10 },
 		// 기본값: 2배씩·5분·9회
@@ -138,7 +139,7 @@ describe('DeliveryWorker', () => {
 
 	describe('보내는 요청', () => {
 		it('받은 요청 방식·경로·쿼리·본문을 그대로, 목적지의 타임아웃으로 보낸다', async () => {
-			deliveries.delivery!.event = { ...deliveries.delivery!.event, method: 'PUT', path: '/orders/42', query: 'v=2' };
+			deliveries.delivery!.event = { ...EVENT, method: 'PUT', path: '/orders/42', query: 'v=2' };
 			await run();
 
 			expect(client.requests).toHaveLength(1);
@@ -359,6 +360,23 @@ describe('DeliveryWorker', () => {
 			deliveries.delivery!.status = status;
 			expect(await run()).toBe('skipped');
 			expectNotSent();
+			expect(deliveries.closed).toBeNull();
+		});
+
+		it('받은 내용을 복호화하지 못했으면 보내지 않고 dead, "복호화 실패"로 닫는다. 목적지·자리·초당 상한도 보지 않는다', async () => {
+			deliveries.delivery!.event = 'undecryptable';
+			// 연결이 일시 정지여도 복호화 실패가 먼저다
+			deliveries.delivery!.connection!.paused = true;
+			expect(await run()).toBe('dead');
+			expect(deliveries.closed).toEqual({ status: 'dead', error: '복호화 실패' });
+			expectNotSent();
+			expect(guard.throttled).toEqual([]);
+		});
+
+		it('복호화하지 못했어도 이미 끝난 delivery는 건드리지 않는다', async () => {
+			deliveries.delivery!.event = 'undecryptable';
+			deliveries.delivery!.status = 'succeeded';
+			expect(await run()).toBe('skipped');
 			expect(deliveries.closed).toBeNull();
 		});
 

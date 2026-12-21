@@ -1,12 +1,12 @@
-import type { rejected_request, RejectionReason } from '@prisma/client';
-import type { RejectedRequestFilter, RejectedRequestRepository } from './ports/rejected-request.repository';
+import type { RejectionReason } from '@prisma/client';
+import type { RejectedRequestFilter, RejectedRequestRepository, RejectedRequestRow } from './ports/rejected-request.repository';
 import { RejectedRequestService } from './rejected-request.service';
 
 const PROJECT = 10;
 
 // port를 in-memory fake로 둔다. 근거는 context-notes.md "계층별 테스트".
 class FakeRejections implements RejectedRequestRepository {
-	rows: rejected_request[] = [];
+	rows: RejectedRequestRow[] = [];
 	counted: [number, RejectedRequestFilter][] = [];
 
 	add(project_id: number, source_id: number | null, reason: RejectionReason) {

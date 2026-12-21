@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { delivery, Plan } from '@prisma/client';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptText } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import type { BulkRetryFilter, DeliveryApiRepository, DeliveryDetail, DeliveryFilter } from '../ports/delivery-api.repository';
 
@@ -13,7 +15,10 @@ const where = (projectId: number, filter: DeliveryFilter) => ({
 
 @Injectable()
 export class PrismaDeliveryApiRepository implements DeliveryApiRepository {
-	constructor(private readonly prisma: PrismaService) {}
+	constructor(
+		private readonly prisma: PrismaService,
+		private readonly cipher: CipherService,
+	) {}
 
 	list(projectId: number, filter: DeliveryFilter, cursor: bigint | null, take: number): Promise<delivery[]> {
 		return this.prisma.delivery.findMany({
@@ -27,8 +32,10 @@ export class PrismaDeliveryApiRepository implements DeliveryApiRepository {
 		return this.prisma.delivery.count({ where: where(projectId, filter) });
 	}
 
-	find(projectId: number, id: bigint): Promise<DeliveryDetail | null> {
-		return this.prisma.delivery.findFirst({ where: { id, event: { project_id: projectId } }, include: { attempts: { orderBy: { attempt_no: 'asc' } } } });
+	// 응답 본문을 복호화해 준다. 복호화 실패는 던진다(500)
+	async find(projectId: number, id: bigint): Promise<DeliveryDetail | null> {
+		const row = await this.prisma.delivery.findFirst({ where: { id, event: { project_id: projectId } }, include: { attempts: { orderBy: { attempt_no: 'asc' } } } });
+		return row && { ...row, attempts: row.attempts.map((attempt) => ({ ...attempt, response_body: decryptText(this.cipher, attempt.response_body) })) };
 	}
 
 	async findHeld(projectId: number, id: bigint): Promise<{ paused: boolean } | null> {

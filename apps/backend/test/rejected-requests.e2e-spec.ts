@@ -1,4 +1,5 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import type { RejectedRequestPageDto } from '@/modules/rejected-requests/dto/rejected-request.dto';
 import { newSlug } from '@/modules/sources/domain/slug';
 import { createTestApp, errorOf, type LoggedIn, type TestApp } from './support';
@@ -59,6 +60,20 @@ describe('rejected-requests (e2e)', () => {
 		expect(mismatch).toMatchObject({ project_id: projectId, size: 7, headers: { 'x-signature': 'deadbeef', 'content-type': 'application/json' } });
 		expect(typeof mismatch.id).toBe('string');
 		expect(mismatch).not.toHaveProperty('body');
+		for (const row of page.data) expect(Object.keys(row).sort()).toEqual(['headers', 'id', 'project_id', 'reason', 'received_at', 'size', 'source_id']);
+	});
+
+	it('헤더를 복호화하지 못하면 500 internal_error. 로그를 남긴다', async () => {
+		const broken = await t.prisma.rejected_request.create({ data: { project_id: projectId, source_id: signed.id, reason: 'signature_mismatch', headers: new Uint8Array(randomBytes(40)), size: 2 } });
+		const error = vi.spyOn(Logger.prototype, 'error');
+		try {
+			const response = await t.http().get(path(projectId)).set(auth(owner)).expect(500);
+			expect(response.body).toEqual({ code: 'internal_error', message: '서버 오류가 발생했습니다.' });
+			expect(error.mock.calls.some(([entry]) => (entry as { user_id?: number }).user_id === owner.user_id && (entry as { err?: unknown }).err instanceof Error)).toBe(true);
+		} finally {
+			error.mockRestore();
+			await t.prisma.rejected_request.delete({ where: { id: broken.id } });
+		}
 	});
 
 	it('서명이 맞아 받은 요청은 목록에 없다', async () => {
@@ -93,6 +108,7 @@ describe('rejected-requests (e2e)', () => {
 
 	it('Swagger 목록 응답에 total(nullable)이 있다', async () => {
 		const schemas = ((await t.http().get('/docs-json').expect(200)).body as { components: { schemas: Record<string, { properties: Record<string, unknown> }> } }).components.schemas;
+		expect(Object.keys(schemas.RejectedRequestDto!.properties).filter((k) => k.endsWith('_enc'))).toEqual([]);
 		const properties = schemas.RejectedRequestPageDto!.properties;
 		expect(Object.keys(properties)).toEqual(['data', 'next_cursor', 'total']);
 		expect(properties.total).toMatchObject({ type: 'number', nullable: true });

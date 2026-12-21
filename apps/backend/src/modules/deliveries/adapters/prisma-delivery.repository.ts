@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CipherService } from '@/infra/cipher/cipher.service';
+import { decryptEventContent, encryptText } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
 import { headersSchema } from '@/modules/destinations/domain/headers';
 import { newSigningSecret } from '@/modules/projects/domain/signing-secret';
@@ -48,18 +49,7 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 			status: row.status,
 			attempt: row.attempt,
 			created_at: row.created_at,
-			event: {
-				id: event.id,
-				method: event.method,
-				path: event.path,
-				query: event.query,
-				source_ip: event.source_ip,
-				verified: event.verified,
-				// 인그레스가 받은 헤더를 그대로 넣은 값이다(이름 → 문자열 또는 문자열 배열)
-				headers: event.headers as Record<string, string | string[]>,
-				body: Buffer.from(event.body),
-				source_name: event.source?.name ?? null,
-			},
+			event: this.eventContent(event),
 			project: {
 				id: event.project.id,
 				user_id: event.project.user_id,
@@ -83,6 +73,24 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 		};
 	}
 
+	// 받은 내용을 복호화한다. 복호화 실패는 던지지 않고 'undecryptable'로 알린다.
+	// 다시 시도해도 같은 결과라 워커가 dead로 닫는다. 목적지 헤더·서명 키 복호화 실패는 지금처럼 던진다
+	private eventContent(event: Parameters<typeof decryptEventContent>[1] & { id: bigint; method: string; verified: boolean; body: Uint8Array; source: { name: string } | null }): DeliveryContext['event'] {
+		try {
+			return {
+				id: event.id,
+				method: event.method,
+				// 인그레스가 받은 헤더를 그대로 넣은 값이다(이름 → 문자열 또는 문자열 배열)
+				...decryptEventContent<Record<string, string | string[]>>(this.cipher, event),
+				verified: event.verified,
+				body: this.cipher.decryptBytes(event.body),
+				source_name: event.source?.name ?? null,
+			};
+		} catch {
+			return 'undecryptable';
+		}
+	}
+
 	async recordAttempt(id: bigint, attemptBefore: number, attempt: AttemptRecord, outcome: DeliveryOutcome): Promise<boolean> {
 		return this.prisma.$transaction(async (tx) => {
 			const { count } = await tx.delivery.updateMany({
@@ -90,7 +98,8 @@ export class PrismaDeliveryRepository implements DeliveryRepository {
 				data: { attempt: attempt.attempt_no, ...outcome },
 			});
 			if (count === 0) return false;
-			await tx.delivery_attempt.create({ data: { delivery_id: id, ...attempt } });
+			// 응답 본문은 암호화해 넣는다. 없으면(연결 실패 등) NULL이다
+			await tx.delivery_attempt.create({ data: { delivery_id: id, ...attempt, response_body: encryptText(this.cipher, attempt.response_body) } });
 			return true;
 		});
 	}

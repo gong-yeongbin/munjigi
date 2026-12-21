@@ -9,6 +9,7 @@ DB·ORM 선택 이유는 [`docs/adr/0006-database-orm.md`](docs/adr/0006-databas
 - 테이블·컬럼 이름은 snake_case 단수. API 응답 필드 이름과 같다.
 - 시각은 모두 `timestamptz(3)`. `updated_at`은 Prisma `@updatedAt`이 갱신한다.
 - `_enc` 컬럼은 AES-256-GCM 암호문이다. 조회할 때 `select`·`omit`으로 뺀다(예외 `destination.headers_enc`).
+- 받은 웹훅 내용(`event`의 `path`·`query`·`source_ip`·`headers`·`body`, `rejected_request.headers`, `delivery_attempt.response_body`)은 이름에 `_enc`가 없지만 AES-256-GCM 암호문 `bytea`(iv 12B + tag 16B + 암호문)다. adapter가 복호화해 같은 이름의 평문 필드로 낸다([`docs/adr/0008-payload-encryption.md`](docs/adr/0008-payload-encryption.md)).
 - 끝없이 늘어나는 테이블(`event`, `delivery`, `delivery_attempt`, `rejected_request`)은 id가 `bigint`다. API는 문자열로 낸다.
 - enum 값은 소문자. API 응답에도 그대로 나간다.
 
@@ -171,23 +172,24 @@ source → destination M:N. 같은 project끼리만 잇는다(adapter에서 검�
 ### event
 
 받은 웹훅 한 건. 기록이자 전달이 실패했을 때 다시 보내는 원본이다. source를 지워도 남으므로 project를 직접 가진다. 보존일이 지난 것은 배치가 지운다.
+받은 내용(path·query·source_ip·headers·body)은 다섯 컬럼 모두 암호문이다.
 
-| 컬럼              | 타입           | NULL | 기본값   | 설명                                                                                    |
-| ----------------- | -------------- | ---- | -------- | --------------------------------------------------------------------------------------- |
-| `id`              | `bigserial`    |      | 자동     | PK                                                                                      |
-| `project_id`      | `integer`      |      |          | FK → project                                                                            |
-| `source_id`       | `integer`      | ✓    |          | FK → source. source를 지우면 NULL                                                       |
-| `idempotency_key` | `varchar(255)` |      |          | 같은 source에서 같으면 한 건으로 친다                                                   |
-| `method`          | `varchar(10)`  |      | `'POST'` | 받은 요청 방식. 전달할 때 그대로 쓴다                                                   |
-| `path`            | `text`         |      | `''`     | `/in/:slug` 뒤에 붙은 경로. 전달할 때 그대로 쓴다                                       |
-| `query`           | `text`         |      | `''`     | 쿼리 문자열(`?` 제외). 전달할 때 그대로 쓴다                                            |
-| `source_ip`       | `varchar(45)`  | ✓    |          | 보낸 쪽 IP. `X-Munjigi-Original-Ip`로 넘긴다                                            |
-| `verified`        | `boolean`      |      | `false`  | 받을 때 서명을 확인했는가. `X-Munjigi-Verified`로 넘긴다                                |
-| `headers`         | `jsonb`        |      |          |                                                                                         |
-| `body`            | `bytea`        |      |          | 받은 바이트 그대로. UTF-8이 아닌 본문, 목적지의 서명 확인 때문에 글자로 저장하지 않는다 |
-| `content_type`    | `varchar(255)` | ✓    |          |                                                                                         |
-| `size`            | `integer`      |      |          |                                                                                         |
-| `received_at`     | `timestamptz`  |      | `now()`  |                                                                                         |
+| 컬럼              | 타입           | NULL | 기본값   | 설명                                                                                      |
+| ----------------- | -------------- | ---- | -------- | ----------------------------------------------------------------------------------------- |
+| `id`              | `bigserial`    |      | 자동     | PK                                                                                        |
+| `project_id`      | `integer`      |      |          | FK → project                                                                              |
+| `source_id`       | `integer`      | ✓    |          | FK → source. source를 지우면 NULL                                                         |
+| `idempotency_key` | `varchar(255)` |      |          | 같은 source에서 같으면 한 건으로 친다                                                     |
+| `method`          | `varchar(10)`  |      | `'POST'` | 받은 요청 방식. 전달할 때 그대로 쓴다                                                     |
+| `path`            | `bytea`        |      |          | `/in/:slug` 뒤에 붙은 경로(없으면 빈 문자열)의 암호문. 전달할 때 그대로 쓴다              |
+| `query`           | `bytea`        |      |          | 쿼리 문자열(`?` 제외)의 암호문. 전달할 때 그대로 쓴다                                     |
+| `source_ip`       | `bytea`        | ✓    |          | 보낸 쪽 IP의 암호문. IP가 없으면 NULL. `X-Munjigi-Original-Ip`로 넘긴다                   |
+| `verified`        | `boolean`      |      | `false`  | 받을 때 서명을 확인했는가. `X-Munjigi-Verified`로 넘긴다                                  |
+| `headers`         | `bytea`        |      |          | 받은 헤더 JSON의 암호문                                                                   |
+| `body`            | `bytea`        |      |          | 받은 바이트 그대로의 암호문. UTF-8이 아닌 본문, 목적지의 서명 확인 때문에 바이트로 다룬다 |
+| `content_type`    | `varchar(255)` | ✓    |          |                                                                                           |
+| `size`            | `integer`      |      |          |                                                                                           |
+| `received_at`     | `timestamptz`  |      | `now()`  |                                                                                           |
 
 - UNIQUE `(source_id, idempotency_key)`
 - INDEX `(source_id, received_at)`, `(project_id, id)`
@@ -214,25 +216,25 @@ event 한 건을 destination 한 곳에 보내는 일. 인그레스는 pending�
 
 ### delivery_attempt
 
-목적지로 한 번 보낸 기록. 연결 실패·타임아웃이면 `status_code`가 없고 `error`가 있다.
+목적지로 한 번 보낸 기록. 연결 실패·타임아웃이면 `status_code`가 없고 `error`가 있다. 응답 본문은 암호문으로 넣는다.
 
-| 컬럼            | 타입             | NULL | 기본값  | 설명               |
-| --------------- | ---------------- | ---- | ------- | ------------------ |
-| `id`            | `bigserial`      |      | 자동    | PK                 |
-| `delivery_id`   | `bigint`         |      |         | FK → delivery      |
-| `attempt_no`    | `integer`        |      |         |                    |
-| `trigger`       | `AttemptTrigger` |      |         |                    |
-| `status_code`   | `integer`        | ✓    |         |                    |
-| `error`         | `text`           | ✓    |         |                    |
-| `duration_ms`   | `integer`        |      |         |                    |
-| `response_body` | `text`           | ✓    |         | 응답 본문 앞 4KB만 |
-| `attempted_at`  | `timestamptz`    |      | `now()` |                    |
+| 컬럼            | 타입             | NULL | 기본값  | 설명                                               |
+| --------------- | ---------------- | ---- | ------- | -------------------------------------------------- |
+| `id`            | `bigserial`      |      | 자동    | PK                                                 |
+| `delivery_id`   | `bigint`         |      |         | FK → delivery                                      |
+| `attempt_no`    | `integer`        |      |         |                                                    |
+| `trigger`       | `AttemptTrigger` |      |         |                                                    |
+| `status_code`   | `integer`        | ✓    |         |                                                    |
+| `error`         | `text`           | ✓    |         |                                                    |
+| `duration_ms`   | `integer`        |      |         |                                                    |
+| `response_body` | `bytea`          | ✓    |         | 응답 본문 앞 4KB의 암호문. 응답 본문이 없으면 NULL |
+| `attempted_at`  | `timestamptz`    |      | `now()` |                                                    |
 
 - INDEX `(delivery_id)`
 
 ### rejected_request
 
-인그레스가 거부한 요청. 사용자가 "왜 안 들어오는지" 확인하는 용도. 본문은 저장하지 않는다. 누구나 만들 수 있는 행이라 소스당 분당 상한 안에서만 저장하고 사용량에 넣지 않는다.
+인그레스가 거부한 요청. 사용자가 "왜 안 들어오는지" 확인하는 용도. 본문은 저장하지 않는다. 누구나 만들 수 있는 행이라 소스당 분당 상한 안에서만 저장하고 사용량에 넣지 않는다. 헤더는 암호문으로 넣는다.
 
 | 컬럼          | 타입              | NULL | 기본값  | 설명                              |
 | ------------- | ----------------- | ---- | ------- | --------------------------------- |
@@ -240,7 +242,7 @@ event 한 건을 destination 한 곳에 보내는 일. 인그레스는 pending�
 | `project_id`  | `integer`         |      |         | FK → project                      |
 | `source_id`   | `integer`         | ✓    |         | FK → source. source를 지우면 NULL |
 | `reason`      | `RejectionReason` |      |         |                                   |
-| `headers`     | `jsonb`           |      |         |                                   |
+| `headers`     | `bytea`           |      |         | 받은 헤더 JSON의 암호문           |
 | `size`        | `integer`         |      |         |                                   |
 | `received_at` | `timestamptz`     |      | `now()` |                                   |
 
