@@ -13,6 +13,15 @@ export function loggerOptions(): Params {
 				paths: ['req.headers.authorization', 'req.headers.cookie'],
 				censor: '[redacted]',
 			},
+			serializers: { req: withoutQuery },
 		},
 	};
+}
+
+// 쿼리에는 발신자가 넣은 개인정보가 있을 수 있어 로그에는 경로만 남긴다. 쿼리는 이벤트에 저장되어 있다
+export function withoutQuery<T extends { url: string; query?: unknown }>(req: T): T {
+	const mark = req.url.indexOf('?');
+	if (mark >= 0) req.url = req.url.slice(0, mark);
+	req.query = undefined;
+	return req;
 }

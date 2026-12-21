@@ -1,4 +1,7 @@
-import { loggerOptions } from './logger-options';
+import { EventEmitter } from 'node:events';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { pinoHttp as pinoHttpLogger } from 'pino-http';
+import { loggerOptions, withoutQuery } from './logger-options';
 
 describe('loggerOptions', () => {
 	afterEach(() => vi.unstubAllEnvs());
@@ -23,5 +26,24 @@ describe('loggerOptions', () => {
 
 	it('인증 헤더와 쿠키는 로그에서 가린다', () => {
 		expect(pinoHttp().redact.paths).toEqual(['req.headers.authorization', 'req.headers.cookie']);
+	});
+
+	it('요청 로그에는 쿼리를 빼고 경로만 남긴다', () => {
+		expect(withoutQuery({ url: '/in/abc/orders?email=a@b.c', query: { email: 'a@b.c' } })).toEqual({ url: '/in/abc/orders', query: undefined });
+		expect(withoutQuery({ url: '/in/abc' })).toEqual({ url: '/in/abc', query: undefined });
+	});
+
+	it('pino-http가 남기는 요청 완료 로그에 쿼리 값이 나오지 않는다', () => {
+		vi.stubEnv('NODE_ENV', 'production');
+		const lines: string[] = [];
+		const log = pinoHttpLogger({ ...pinoHttp(), level: 'info' }, { write: (line: string) => lines.push(line) });
+		const req = Object.assign(new EventEmitter(), { method: 'POST', url: '/in/abc/orders?email=a@b.c', headers: {}, socket: {} });
+		const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeaders: () => ({}) });
+
+		log(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+		res.emit('finish');
+
+		expect(lines.join('')).toContain('"url":"/in/abc/orders"');
+		expect(lines.join('')).not.toContain('a@b.c');
 	});
 });
