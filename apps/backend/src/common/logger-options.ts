@@ -21,13 +21,21 @@ export function loggerOptions(): Params {
 	};
 }
 
-// 요청 로그에서 두 가지를 지운다.
+// 로그에 남기는 요청 헤더. 나머지(x-forwarded-for의 IP, 발신자 커스텀 헤더 등)는 남기지 않는다. 헤더 원문은 이벤트에 저장되어 있다
+const LOGGED_HEADERS = ['content-type', 'content-length', 'user-agent'];
+
+// 요청 로그에서 세 가지를 지운다.
 // 쿼리: 발신자가 넣은 개인정보가 있을 수 있어 경로만 남긴다. 쿼리는 이벤트에 저장되어 있다.
 // 소스 slug: 서명 없는 소스에서는 URL이 유일한 보호막이라 앞 4자만 남기고 가린다.
-export function scrubRequest<T extends { url: string; query?: unknown }>(req: T): T {
+// 헤더: LOGGED_HEADERS만 남긴다.
+export function scrubRequest<T extends { url: string; query?: unknown; headers?: Record<string, unknown> }>(req: T): T {
 	const mark = req.url.indexOf('?');
 	const path = mark < 0 ? req.url : req.url.slice(0, mark);
 	req.url = path.replace(/^(\/in\/[^/]{0,4})[^/]*/, '$1****');
 	req.query = undefined;
+	if (req.headers) {
+		const headers = req.headers;
+		req.headers = Object.fromEntries(LOGGED_HEADERS.filter((name) => headers[name] !== undefined).map((name) => [name, headers[name]]));
+	}
 	return req;
 }

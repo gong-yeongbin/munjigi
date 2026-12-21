@@ -40,11 +40,17 @@ describe('loggerOptions', () => {
 		expect(scrubRequest({ url: '/projects/1/in/abcdef' }).url).toBe('/projects/1/in/abcdef');
 	});
 
-	it('요청 완료 로그는 남기지 않고, 요청 안에서 남긴 오류 로그의 req에는 쿼리 값과 slug가 나오지 않는다', () => {
+	it('헤더는 content-type·content-length·user-agent만 남긴다', () => {
+		const headers = { 'content-type': 'application/json', 'content-length': '42', 'user-agent': 'Stripe/1.0', 'x-forwarded-for': '203.0.113.7', 'x-customer-email': 'a@b.c' };
+		expect(scrubRequest({ url: '/in/abc', headers }).headers).toEqual({ 'content-type': 'application/json', 'content-length': '42', 'user-agent': 'Stripe/1.0' });
+		expect(scrubRequest({ url: '/in/abc', headers: { 'x-forwarded-for': '203.0.113.7' } }).headers).toEqual({});
+	});
+
+	it('요청 완료 로그는 남기지 않고, 요청 안에서 남긴 오류 로그의 req에는 쿼리 값·slug·IP가 나오지 않는다', () => {
 		vi.stubEnv('NODE_ENV', 'production');
 		const lines: string[] = [];
 		const log = pinoHttpLogger({ ...pinoHttp(), level: 'info' }, { write: (line: string) => lines.push(line) });
-		const req = Object.assign(new EventEmitter(), { method: 'POST', url: '/in/k3x9a8b2c7d1e6f5g4h3/orders?email=a@b.c', headers: {}, socket: {} });
+		const req = Object.assign(new EventEmitter(), { method: 'POST', url: '/in/k3x9a8b2c7d1e6f5g4h3/orders?email=a@b.c', headers: { 'user-agent': 'Stripe/1.0', 'x-forwarded-for': '203.0.113.7' }, socket: {} });
 		const res = Object.assign(new EventEmitter(), { statusCode: 200, getHeaders: () => ({}) });
 
 		log(req as unknown as IncomingMessage, res as unknown as ServerResponse);
@@ -55,5 +61,7 @@ describe('loggerOptions', () => {
 		expect(lines.join('')).toContain('"url":"/in/k3x9****/orders"');
 		expect(lines.join('')).not.toContain('a@b.c');
 		expect(lines.join('')).not.toContain('k3x9a8b2c7d1e6f5g4h3');
+		expect(lines.join('')).toContain('"user-agent":"Stripe/1.0"');
+		expect(lines.join('')).not.toContain('203.0.113.7');
 	});
 });
