@@ -9,14 +9,14 @@ import { PublicLayout, useWaiting } from '@/layout/PublicLayout';
 // 초과 단가의 구간 할인(500만 건 이후)과 1만 건 단위 계산은 카드에 안 적고 FAQ 첫 답에 적는다
 // business는 team과 보존일만 달라 요금표에서 뺐다. 차별화는 billing 때 정한다
 const PLANS = [
-	{ name: 'Starter', price: '0원', featured: false, rows: ['월 10,000건 전달', '초과하면 전달 보류', '프로젝트 1개', '소스·목적지 각 3개', '목적지당 초당 5건 전달', '보존 3일'] },
-	{ name: 'Pro', price: '49,900원', featured: true, rows: ['월 10,000건 전달', '초과분 10만 건당 5,000원부터', '프로젝트 무제한', '소스·목적지 무제한', '목적지당 초당 5건 전달', '보존 7일'] },
+	{ name: 'Starter', price: '0원', featured: false, soon: false, rows: ['월 10,000건 전달', '초과하면 전달 보류', '프로젝트 1개', '소스·목적지 각 3개', '목적지당 초당 5건 전달', '보존 3일'] },
+	{ name: 'Pro', price: '49,900원', featured: true, soon: true, rows: ['월 10,000건 전달', '초과분 10만 건당 5,000원부터', '프로젝트 무제한', '소스·목적지 무제한', '목적지당 초당 5건 전달', '보존 7일'] },
 ];
 
 // 플랜과 무관하게 전부 들어 있는 것
 const INCLUDED = ['자동 재시도', '서명 검증', '대시보드에서 재전송', '내부망 주소 차단'];
 
-// 시작하기는 랜딩과 같은 규칙. 로그인했지만 대시보드가 안 열렸으면 준비 중
+// 시작하기는 랜딩과 같은 규칙. 로그인했지만 대시보드가 안 열렸으면 준비 중. soon인 플랜(Pro)은 로그인 여부와 관계없이 준비 중
 export function PricingPage() {
 	const landingOnly = useWaiting();
 	return (
@@ -41,7 +41,7 @@ export function PricingPage() {
 										<li key={row}>{row}</li>
 									))}
 								</ul>
-								{landingOnly ? (
+								{landingOnly || plan.soon ? (
 									<span aria-disabled className={cn(buttonVariants({ size: 'lg' }), 'mt-7 w-full pointer-events-none opacity-60', plan.featured && 'bg-paper text-primary')}>
 										준비 중
 									</span>

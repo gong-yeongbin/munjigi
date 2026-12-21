@@ -18,8 +18,9 @@ describe('PricingPage', () => {
 			expect(screen.getByText(price!)).toBeDefined();
 			expect(screen.getByText(retention!)).toBeDefined();
 		}
-		// 상단 바 1개 + 카드 2개
-		expect(screen.getAllByRole('link', { name: '시작하기' }).map((a) => a.getAttribute('href'))).toEqual(['/login', '/login', '/login']);
+		// 상단 바 1개 + Starter 카드. Pro 카드는 누를 수 없는 준비 중
+		expect(screen.getAllByRole('link', { name: '시작하기' }).map((a) => a.getAttribute('href'))).toEqual(['/login', '/login']);
+		expect(screen.getByText('준비 중').getAttribute('aria-disabled')).toBe('true');
 		expect(screen.getByText('초과분 10만 건당 5,000원부터')).toBeDefined();
 		expect(screen.queryByText('Business')).toBeNull();
 		expect(screen.getByText('초과하면 전달 보류')).toBeDefined();

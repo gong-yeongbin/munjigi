@@ -113,10 +113,11 @@ describe('공개 범위(SCOPE)', () => {
 			expect(screen.getByRole('button', { name: '만들고 시작하기' }).hasAttribute('disabled')).toBe(false);
 		});
 
-		it('/pricing은 열린다. 로그인 전에는 시작하기, 로그인 뒤에는 준비 중', () => {
+		it('/pricing은 열린다. 로그인 전에는 Starter만 시작하기(Pro는 늘 준비 중), 로그인 뒤에는 둘 다 준비 중', () => {
 			const { unmount } = renderApp('/pricing', only);
 			expect(screen.getByRole('heading', { level: 1, name: '요금' })).toBeDefined();
-			expect(screen.getAllByRole('link', { name: '시작하기' }).map((a) => a.getAttribute('href'))).toEqual(['/login', '/login', '/login']);
+			expect(screen.getAllByRole('link', { name: '시작하기' }).map((a) => a.getAttribute('href'))).toEqual(['/login', '/login']);
+			expect(screen.getAllByText('준비 중').length).toBe(1);
 			unmount();
 
 			setToken('jwt');
