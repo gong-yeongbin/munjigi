@@ -24,7 +24,7 @@
 통합·e2e는 `pnpm docker:up`(postgres 17 + valkey 9.1, 런타임은 Colima) 뒤에 실행한다.
 환경 변수를 추가하면 해당 앱의 `.env.example`과 루트 `turbo.json`의 `globalEnv`에 같이 넣는다.
 구현 변경에는 테스트가 같은 커밋에 따라온다. 무엇을 테스트할지는 `checklist.md`의 verify 항목,
-어떻게 테스트할지는 각 앱의 `CLAUDE.md`를 따른다.
+어떻게 테스트할지는 각 앱의 `CLAUDE.md`(백엔드 API는 `.claude/rules/api-testing.md`)를 따른다.
 커버리지는 앱마다 4지표(lines·branches·functions·statements) 90% 이상. vitest `thresholds`가
 `pnpm test`에서 강제하므로 미만이면 완료가 아니다. 임계값을 낮추거나 파일을 exclude에 넣어 맞추지 않는다.
 
