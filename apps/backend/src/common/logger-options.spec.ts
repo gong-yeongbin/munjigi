@@ -40,7 +40,7 @@ describe('loggerOptions', () => {
 		expect(scrubRequest({ url: '/projects/1/in/abcdef' }).url).toBe('/projects/1/in/abcdef');
 	});
 
-	it('pino-http가 남기는 요청 완료 로그에 쿼리 값과 slug가 나오지 않는다', () => {
+	it('요청 완료 로그는 남기지 않고, 요청 안에서 남긴 오류 로그의 req에는 쿼리 값과 slug가 나오지 않는다', () => {
 		vi.stubEnv('NODE_ENV', 'production');
 		const lines: string[] = [];
 		const log = pinoHttpLogger({ ...pinoHttp(), level: 'info' }, { write: (line: string) => lines.push(line) });
@@ -49,7 +49,9 @@ describe('loggerOptions', () => {
 
 		log(req as unknown as IncomingMessage, res as unknown as ServerResponse);
 		res.emit('finish');
+		expect(lines).toEqual([]);
 
+		(req as unknown as { log: { error: (msg: string) => void } }).log.error('처리 실패');
 		expect(lines.join('')).toContain('"url":"/in/k3x9****/orders"');
 		expect(lines.join('')).not.toContain('a@b.c');
 		expect(lines.join('')).not.toContain('k3x9a8b2c7d1e6f5g4h3');

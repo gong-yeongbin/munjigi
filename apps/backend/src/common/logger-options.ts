@@ -9,6 +9,9 @@ export function loggerOptions(): Params {
 			level: process.env.LOG_LEVEL ?? 'info',
 			// prod는 CloudWatch가 파싱할 JSON 그대로, 로컬만 사람이 읽을 형태로 바꾼다.
 			transport: process.env.NODE_ENV === 'production' ? undefined : { target: 'pino-pretty', options: { singleLine: true } },
+			// 요청마다 남는 "request completed" 줄을 끈다. CloudWatch 수집 비용이 요청 수에 비례하고,
+			// 웹훅 기록은 DB(이벤트·거부 기록)에 이미 있다. 요청 안에서 남긴 오류 로그에는 req가 계속 붙는다
+			autoLogging: false,
 			redact: {
 				paths: ['req.headers.authorization', 'req.headers.cookie'],
 				censor: '[redacted]',
