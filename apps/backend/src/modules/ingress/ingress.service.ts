@@ -118,16 +118,17 @@ export class IngressService {
 		});
 		// 같은 웹훅이 다시 온 것은 저장도 전달도 하지 않는다. 저장 전에 올린 것을 되돌린다
 		if (stored.duplicate) await (held ? this.counters.incrementHeld(source.user_id, period, -billed) : this.counters.incrementUsage(source.user_id, period, -billed));
-		else if (!held) await this.enqueue(stored.delivery_ids);
+		else if (!held) await this.enqueue(source, stored.delivery_ids);
 		return { id: stored.event_id };
 	}
 
 	// 저장은 끝났으므로 큐 적재가 실패해도 받은 것으로 답한다. 큐에 못 들어간 delivery는 sweeper(8. delivery)가 다시 넣는다
-	private async enqueue(deliveryIds: bigint[]): Promise<void> {
+	// 인그레스는 로그인 없는 요청이라 로그에 user_id가 자동으로 붙지 않는다. 소스를 찾은 뒤라 메시지에 직접 넣는다
+	private async enqueue(source: IngressSource, deliveryIds: bigint[]): Promise<void> {
 		try {
 			await this.queue.enqueue(deliveryIds.map((delivery_id) => ({ delivery_id, trigger: 'initial' as const })));
 		} catch (error) {
-			this.logger.error(`delivery ${deliveryIds.join(', ')} 큐 적재 실패: ${error instanceof Error ? error.message : String(error)}`);
+			this.logger.error(`user_id=${source.user_id} source_id=${source.id} delivery ${deliveryIds.join(', ')} 큐 적재 실패: ${error instanceof Error ? error.message : String(error)}`);
 		}
 	}
 

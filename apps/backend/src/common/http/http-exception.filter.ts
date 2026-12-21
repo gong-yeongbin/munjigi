@@ -1,4 +1,5 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
+import type { RequestWithActor } from '@/common/auth/decorators';
 
 // Fastify reply 중 필터가 쓰는 부분만. fastify는 직접 의존성이 아니라 타입을 import하지 않는다.
 type Reply = { status(code: number): { send(body: unknown): unknown } };
@@ -44,7 +45,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
 	catch(exception: unknown, host: ArgumentsHost): void {
 		const { status, body } = toErrorBody(exception);
 		// 예상한 4xx는 로그를 남기지 않는다. 5xx만 원인을 남긴다.
-		if (status >= 500) this.logger.error(exception);
+		// 로그인한 요청이면 user_id를 같이 남겨 Logs Insights에서 `filter user_id = 42`로 찾게 한다.
+		// nestjs-pino의 요청 문맥은 Fastify에서 핸들러까지 이어지지 않아 요청 정보가 자동으로 붙지 않는다
+		if (status >= 500) {
+			const actor = host.switchToHttp().getRequest<RequestWithActor>().actor;
+			this.logger.error(actor ? { user_id: actor.user_id, err: exception } : exception);
+		}
 		void host.switchToHttp().getResponse<Reply>().status(status).send(body);
 	}
 }

@@ -385,7 +385,7 @@ describe('IngressService', () => {
 
 		expect(await receive()).toEqual({ id: 1n });
 		expect(repository.events).toHaveLength(1);
-		expect(logged).toHaveBeenCalledWith(expect.stringContaining('103, 104'));
+		expect(logged).toHaveBeenCalledWith(expect.stringContaining('user_id=1 source_id=7 delivery 103, 104'));
 		logged.mockRestore();
 	});
 });
