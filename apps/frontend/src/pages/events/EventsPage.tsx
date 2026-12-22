@@ -12,9 +12,10 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { EventSheet } from './EventSheet';
 import { RejectedTable } from './RejectedTable';
 
-// 브라우저 시간 기준 오늘(YYYY-MM-DD)
-const today = () => {
-	const d = new Date();
+// 브라우저 시간 기준 오늘에서 offset일 옮긴 날(YYYY-MM-DD)
+const ymd = (offset = 0) => {
+	const now = new Date();
+	const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 // 날짜 칸(YYYY-MM-DD)을 그날 0시(브라우저 시간)의 ISO로. 까지는 offset 1로 다음 날 0시를 보낸다(서버가 lt라 그날 하루를 포함). 비우면 조건을 뺀다
@@ -29,9 +30,10 @@ const dayStart = (value: string, offset = 0) => {
 export function EventsPage() {
 	const { current } = useProject();
 	const [params, setParams] = useSearchParams();
-	// 처음 열면 받은 시각을 오늘 하루로 채운다
-	const [initialDay] = useState(today);
-	const [filter, setFilter] = useState<EventFilter>({ received_after: dayStart(initialDay), received_before: dayStart(initialDay, 1) });
+	// 처음 열면 받은 시각을 오늘 포함 최근 7일로 채운다
+	const [initialFrom] = useState(() => ymd(-6));
+	const [initialTo] = useState(() => ymd());
+	const [filter, setFilter] = useState<EventFilter>({ received_after: dayStart(initialFrom), received_before: dayStart(initialTo, 1) });
 	const openId = params.get('id');
 	const view = params.get('view') === 'rejected' ? 'rejected' : 'received';
 
@@ -84,9 +86,9 @@ export function EventsPage() {
 				<>
 					<div className="mt-5 flex flex-wrap items-center gap-2">
 						<SourceSelect options={sourceOptions} value={filter.source_id} loading={sources.isPending && enabled} onChange={(source_id) => changeFilter({ ...filter, source_id })} />
-						<Input type="date" aria-label="받은 날짜 부터" className="w-40" defaultValue={initialDay} onChange={(e) => changeFilter({ ...filter, received_after: dayStart(e.target.value) })} />
+						<Input type="date" aria-label="받은 날짜 부터" className="w-40" defaultValue={initialFrom} onChange={(e) => changeFilter({ ...filter, received_after: dayStart(e.target.value) })} />
 						<span className="text-muted-foreground">~</span>
-						<Input type="date" aria-label="받은 날짜 까지" className="w-40" defaultValue={initialDay} onChange={(e) => changeFilter({ ...filter, received_before: dayStart(e.target.value, 1) })} />
+						<Input type="date" aria-label="받은 날짜 까지" className="w-40" defaultValue={initialTo} onChange={(e) => changeFilter({ ...filter, received_before: dayStart(e.target.value, 1) })} />
 						{pager.total !== null && <span className="ml-auto text-[13px] text-muted-foreground">총 {pager.total.toLocaleString()}건</span>}
 					</div>
 

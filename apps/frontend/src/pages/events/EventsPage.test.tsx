@@ -202,7 +202,7 @@ describe('EventsPage', () => {
 			expect(seen[0]!.has('cursor')).toBe(false);
 		});
 
-		it('처음 여는 오늘 하루 조회가 커서 쪽에도 실린다', async () => {
+		it('처음 여는 최근 7일 조회가 커서 쪽에도 실린다', async () => {
 			vi.useFakeTimers({ toFake: ['Date'] });
 			try {
 				vi.setSystemTime(new Date(2026, 9, 15, 12));
@@ -213,10 +213,10 @@ describe('EventsPage', () => {
 				const first = seen.find((q) => !q.has('cursor'))!;
 				const second = seen.find((q) => q.get('cursor') === '120')!;
 				for (const q of [first, second]) {
-					expect(q.get('received_after')).toBe(new Date(2026, 9, 15).toISOString());
+					expect(q.get('received_after')).toBe(new Date(2026, 9, 9).toISOString());
 					expect(q.get('received_before')).toBe(new Date(2026, 9, 16).toISOString());
 				}
-				expect((screen.getByLabelText('받은 날짜 부터') as HTMLInputElement).value).toBe('2026-10-15');
+				expect((screen.getByLabelText('받은 날짜 부터') as HTMLInputElement).value).toBe('2026-10-09');
 				expect((screen.getByLabelText('받은 날짜 까지') as HTMLInputElement).value).toBe('2026-10-15');
 			} finally {
 				vi.useRealTimers();
@@ -539,7 +539,7 @@ describe('EventsPage', () => {
 		expect(screen.queryByRole('button', { name: '다음' })).toBeNull();
 	});
 
-	it('처음에는 받은 날짜 두 칸을 오늘로 채우고 오늘 0시~내일 0시로 조회한다', async () => {
+	it('처음에는 받은 날짜를 6일 전~오늘로 채우고 6일 전 0시~내일 0시로 조회한다. 월이 바뀌어도 맞다', async () => {
 		const seen: URLSearchParams[] = [];
 		server.use(
 			http.get('/api/projects/10/events', ({ request }) => {
@@ -547,14 +547,18 @@ describe('EventsPage', () => {
 				return HttpResponse.json({ data: [], next_cursor: null, total: 0 });
 			})
 		);
-		const now = new Date();
-		const ymd = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-		renderApp('/app/events');
-		await waitFor(() => expect(seen).toHaveLength(1));
-		expect((screen.getByLabelText('받은 날짜 부터') as HTMLInputElement).value).toBe(ymd);
-		expect((screen.getByLabelText('받은 날짜 까지') as HTMLInputElement).value).toBe(ymd);
-		expect(seen[0]!.get('received_after')).toBe(new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString());
-		expect(seen[0]!.get('received_before')).toBe(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).toISOString());
+		vi.useFakeTimers({ toFake: ['Date'] });
+		try {
+			vi.setSystemTime(new Date(2026, 2, 3, 12));
+			renderApp('/app/events');
+			await waitFor(() => expect(seen).toHaveLength(1));
+			expect((screen.getByLabelText('받은 날짜 부터') as HTMLInputElement).value).toBe('2026-02-25');
+			expect((screen.getByLabelText('받은 날짜 까지') as HTMLInputElement).value).toBe('2026-03-03');
+			expect(seen[0]!.get('received_after')).toBe(new Date(2026, 1, 25).toISOString());
+			expect(seen[0]!.get('received_before')).toBe(new Date(2026, 2, 4).toISOString());
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('소스와 받은 날짜로 거른다. 까지는 그날 하루를 포함하고, 비우면 조건을 뺀다', async () => {
