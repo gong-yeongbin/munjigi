@@ -17,4 +17,7 @@ export const server = setupServer(
 	http.get(url('/projects/:id/events'), emptyPage),
 	http.get(url('/projects/:id/rejected-requests'), emptyPage),
 	http.get(url('/projects/:id/sources'), () => HttpResponse.json({ data: [], next_cursor: null })),
+	// 전달 탭
+	http.get(url('/projects/:id/deliveries'), emptyPage),
+	http.get(url('/projects/:id/destinations'), () => HttpResponse.json({ data: [], next_cursor: null })),
 );

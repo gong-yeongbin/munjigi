@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { errorMessage } from '@/api/client';
@@ -66,7 +66,14 @@ export default function EventScreen() {
 						value={part}
 						onChange={setPart}
 					/>
-					{part === 'deliveries' && <Deliveries deliveries={e.deliveries} />}
+					{part === 'deliveries' && (
+						<>
+							<Pressable accessibilityRole="link" onPress={() => router.navigate({ pathname: '/deliveries', params: { event_id: e.id } })}>
+								<Text style={styles.link}>전달 화면에서 보기</Text>
+							</Pressable>
+							<Deliveries deliveries={e.deliveries} />
+						</>
+					)}
 					{part === 'headers' && (
 						<View style={styles.box}>
 							{headerLines(e.headers).map((line) => (
@@ -126,6 +133,7 @@ function Deliveries({ deliveries }: { deliveries: Delivery[] }) {
 const styles = StyleSheet.create({
 	container: { padding: 16, gap: 12 },
 	replay: { color: '#208AEF', fontWeight: '600' },
+	link: { color: '#208AEF' },
 	disabled: { opacity: 0.4 },
 	info: { backgroundColor: '#f4f4f4', borderRadius: 8, padding: 12, gap: 6 },
 	row: { flexDirection: 'row', gap: 8 },

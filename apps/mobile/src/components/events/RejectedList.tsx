@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { listRejected, REASON_LABEL, type RejectedRequest, type RejectionReason } from '@/api/rejected';
 import { useProject } from '@/auth/project';
 import { fromNow } from '@/components/time';
-import { FilterSheet } from './FilterSheet';
+import { FilterSheet, section, sourceSection } from './FilterSheet';
 import { bytes, headerLines } from './format';
 import { PagedList, usePagedQuery } from './PagedList';
 import { useSources } from './useSources';
@@ -47,7 +47,7 @@ export function RejectedList() {
 					);
 				}}
 			/>
-			<FilterSheet visible={sheet} onClose={() => setSheet(false)} sources={sources} source={source_id} onSource={(id) => setPicked({ projectId, source_id: id })} extra={{ title: '사유', options: REASONS, value: reason, onChange: setReason }} />
+			<FilterSheet visible={sheet} onClose={() => setSheet(false)} sections={[sourceSection(sources, source_id, (id) => setPicked({ projectId, source_id: id })), section('사유', REASONS, reason, setReason)]} />
 		</>
 	);
 }

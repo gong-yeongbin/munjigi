@@ -5,7 +5,7 @@ import { type Event, listEvents } from '@/api/events';
 import { useProject } from '@/auth/project';
 import * as clock from '@/components/clock';
 import { fromNow } from '@/components/time';
-import { FilterSheet } from './FilterSheet';
+import { FilterSheet, section, sourceSection } from './FilterSheet';
 import { bytes, requestLine } from './format';
 import { PagedList, usePagedQuery } from './PagedList';
 import { period, PERIODS, type PeriodKind } from './period';
@@ -51,10 +51,15 @@ export function ReceivedList() {
 			<FilterSheet
 				visible={sheet}
 				onClose={() => setSheet(false)}
-				sources={sources}
-				source={source_id}
-				onSource={(id) => setPicked({ projectId, source_id: id })}
-				extra={{ title: '받은 날짜', options: PERIODS.map((p) => ({ value: p.kind, label: p.label })), value: range.kind, onChange: (kind) => setRange({ kind, ...period(kind, clock.now()) }) }}
+				sections={[
+					sourceSection(sources, source_id, (id) => setPicked({ projectId, source_id: id })),
+					section(
+						'받은 날짜',
+						PERIODS.map((p) => ({ value: p.kind, label: p.label })),
+						range.kind,
+						(kind) => setRange({ kind, ...period(kind, clock.now()) }),
+					),
+				]}
 			/>
 		</>
 	);

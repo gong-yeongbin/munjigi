@@ -1,5 +1,5 @@
 import { hashKey, type InfiniteData, type QueryKey, useInfiniteQuery, useQueryClient, type UseInfiniteQueryResult } from '@tanstack/react-query';
-import { type ReactElement, useEffect } from 'react';
+import { type ReactElement, type ReactNode, useEffect } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { type CountedPage, errorMessage } from '@/api/client';
 
@@ -13,10 +13,12 @@ type Props<T> = {
 	onFilter: () => void;
 	renderItem: (item: T) => ReactElement;
 	keyOf: (item: T) => string;
+	// 필터 줄 아래에 붙는 것(전달의 이벤트 조건 칩)
+	header?: ReactNode;
 };
 
 // 카드 목록 한 벌. 끝에 닿으면 다음 쪽(cursor), 당기면 첫 쪽부터, 첫 쪽의 total로 총 건수
-export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFilter, renderItem, keyOf }: Props<T>) {
+export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFilter, renderItem, keyOf, header }: Props<T>) {
 	const items = query.data?.pages.flatMap((page) => page.data) ?? [];
 	const total = query.data?.pages[0]?.total ?? null;
 
@@ -40,12 +42,15 @@ export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFil
 			onEndReached={more}
 			refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void onRefresh()} />}
 			ListHeaderComponent={
-				<View style={styles.toolbar}>
-					<Pressable accessibilityRole="button" style={styles.filter} onPress={onFilter}>
-						<Text>필터</Text>
-					</Pressable>
-					{total !== null && <Text style={styles.total}>총 {total.toLocaleString()}건</Text>}
-				</View>
+				<>
+					<View style={styles.toolbar}>
+						<Pressable accessibilityRole="button" style={styles.filter} onPress={onFilter}>
+							<Text>필터</Text>
+						</Pressable>
+						{total !== null && <Text style={styles.total}>총 {total.toLocaleString()}건</Text>}
+					</View>
+					{header}
+				</>
 			}
 			ListEmptyComponent={<Text style={styles.empty}>{message()}</Text>}
 			ListFooterComponent={
