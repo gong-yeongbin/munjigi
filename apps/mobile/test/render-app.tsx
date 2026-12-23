@@ -8,6 +8,8 @@ import Deliveries from '@/app/(app)/(tabs)/deliveries';
 import Events from '@/app/(app)/(tabs)/index';
 import TabsLayout from '@/app/(app)/(tabs)/_layout';
 import More from '@/app/(app)/(tabs)/more';
+import ConnectionScreen from '@/app/(app)/connections/[id]';
+import NewConnection from '@/app/(app)/connections/new';
 import DeliveryScreen from '@/app/(app)/deliveries/[id]';
 import EventScreen from '@/app/(app)/events/[id]';
 import Login from '@/app/login';
@@ -35,6 +37,8 @@ export const renderApp = (initialUrl = '/') =>
 			'(app)/(tabs)/more': More,
 			'(app)/events/[id]': EventScreen,
 			'(app)/deliveries/[id]': DeliveryScreen,
+			'(app)/connections/new': NewConnection,
+			'(app)/connections/[id]': ConnectionScreen,
 		},
 		initialUrl,
 	);

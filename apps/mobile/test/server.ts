@@ -20,4 +20,6 @@ export const server = setupServer(
 	// 전달 탭
 	http.get(url('/projects/:id/deliveries'), emptyPage),
 	http.get(url('/projects/:id/destinations'), () => HttpResponse.json({ data: [], next_cursor: null })),
+	// 연결 탭
+	http.get(url('/projects/:id/connections'), () => HttpResponse.json({ data: [], next_cursor: null })),
 );

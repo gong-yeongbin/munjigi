@@ -10,6 +10,8 @@ export default function AppLayout() {
 				<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
 				<Stack.Screen name="events/[id]" options={{ title: '이벤트', headerBackTitle: '뒤로' }} />
 				<Stack.Screen name="deliveries/[id]" options={{ title: '전달', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="connections/new" options={{ title: '새 연결', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="connections/[id]" options={{ title: '연결', headerBackTitle: '뒤로' }} />
 			</Stack>
 		</ProjectProvider>
 	);

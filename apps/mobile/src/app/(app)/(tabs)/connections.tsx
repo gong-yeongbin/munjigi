@@ -1,5 +1,61 @@
-import { Placeholder } from '@/components/Placeholder';
+import { router } from 'expo-router';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { errorMessage } from '@/api/client';
+import { type Connection, describeRetry } from '@/api/connections';
+import { useProject } from '@/auth/project';
+import { useConnections } from '@/components/connections/useConnections';
 
+// 연결 탭. 소스 → 목적지 연결 목록(최대 200개 한 번에). 카드를 누르면 상세, "새 연결"로 만든다
 export default function Connections() {
-	return <Placeholder title="연결" />;
+	const project = useProject();
+	const projectId = project.current?.id;
+	const { query, sourceName, destinationName } = useConnections(projectId);
+
+	const message = () => {
+		if (project.loading) return '불러오는 중';
+		if (projectId === undefined) return '프로젝트를 먼저 만드세요.';
+		if (query.isPending) return '불러오는 중';
+		if (query.isError) return errorMessage(query.error);
+		return '연결이 없습니다. 소스와 목적지를 만든 뒤 이어 주세요.';
+	};
+
+	return (
+		<View style={styles.container}>
+			<View style={styles.head}>
+				<Text style={styles.title}>연결</Text>
+				<Pressable accessibilityRole="button" accessibilityState={{ disabled: projectId === undefined }} disabled={projectId === undefined} style={[styles.button, projectId === undefined && styles.disabled]} onPress={() => router.push('/connections/new')}>
+					<Text>새 연결</Text>
+				</Pressable>
+			</View>
+			<FlatList<Connection>
+				testID="connection-list"
+				data={query.data ?? []}
+				keyExtractor={(c) => String(c.id)}
+				refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
+				ListEmptyComponent={<Text style={styles.empty}>{message()}</Text>}
+				renderItem={({ item: c }) => (
+					<Pressable accessibilityRole="button" style={styles.card} onPress={() => router.push({ pathname: '/connections/[id]', params: { id: String(c.id) } })}>
+						<Text testID={`connection-line1-${c.id}`} style={styles.strong}>
+							{sourceName(c.source_id)} → {destinationName(c.destination_id)}
+						</Text>
+						<Text testID={`connection-line2-${c.id}`} style={styles.meta}>
+							{[describeRetry(c), c.paused_at ? '일시 정지' : '보내는 중', `#${c.id}`].join(' · ')}
+						</Text>
+					</Pressable>
+				)}
+			/>
+		</View>
+	);
 }
+
+const styles = StyleSheet.create({
+	container: { flex: 1, padding: 16, gap: 12 },
+	head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+	title: { fontSize: 24, fontWeight: '700' },
+	button: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
+	disabled: { opacity: 0.4 },
+	empty: { textAlign: 'center', color: '#666', paddingVertical: 32 },
+	card: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 8, gap: 4 },
+	strong: { fontWeight: '600' },
+	meta: { color: '#666', fontSize: 13 },
+});
