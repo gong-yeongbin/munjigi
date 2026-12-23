@@ -2,17 +2,24 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { signOut } from '@/auth/session';
 
-// 더보기. 소스·목적지와 로그아웃. 나머지 메뉴(프로젝트 설정·사용량·내 정보·요금 안내)는 3단계에서 더한다
+const MENU = [
+	['소스', '/sources'],
+	['목적지', '/destinations'],
+	['프로젝트 설정', '/settings'],
+	['사용량', '/usage'],
+	['내 정보', '/me'],
+] as const;
+
+// 더보기. 소스·목적지·프로젝트 설정·사용량·내 정보와 로그아웃. 요금 안내는 3-7에서 더한다
 export default function More() {
 	return (
 		<View style={styles.container}>
 			<Text style={styles.title}>더보기</Text>
-			<Pressable accessibilityRole="button" style={styles.item} onPress={() => router.push('/sources')}>
-				<Text style={styles.menu}>소스</Text>
-			</Pressable>
-			<Pressable accessibilityRole="button" style={styles.item} onPress={() => router.push('/destinations')}>
-				<Text style={styles.menu}>목적지</Text>
-			</Pressable>
+			{MENU.map(([label, href]) => (
+				<Pressable key={href} accessibilityRole="button" style={styles.item} onPress={() => router.push(href)}>
+					<Text style={styles.menu}>{label}</Text>
+				</Pressable>
+			))}
 			<Pressable accessibilityRole="button" style={styles.item} onPress={() => void signOut()}>
 				<Text style={styles.danger}>로그아웃</Text>
 			</Pressable>

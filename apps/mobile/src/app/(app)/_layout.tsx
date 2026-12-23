@@ -18,6 +18,9 @@ export default function AppLayout() {
 				<Stack.Screen name="destinations/index" options={{ title: '목적지', headerBackTitle: '뒤로' }} />
 				<Stack.Screen name="destinations/new" options={{ title: '새 목적지', headerBackTitle: '뒤로' }} />
 				<Stack.Screen name="destinations/[id]" options={{ title: '목적지', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="settings" options={{ title: '프로젝트 설정', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="usage" options={{ title: '사용량', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="me" options={{ title: '내 정보', headerBackTitle: '뒤로' }} />
 			</Stack>
 		</ProjectProvider>
 	);
