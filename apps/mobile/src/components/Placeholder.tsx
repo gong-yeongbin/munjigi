@@ -1,15 +1,15 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-// 첫 화면. 실제 화면은 2단계부터
-export default function Index() {
+// 탭의 빈 화면. 실제 목록은 3단계(ADR 0009)
+export function Placeholder({ title }: { title: string }) {
 	return (
 		<View style={styles.container}>
-			<Text style={styles.title}>munjigi</Text>
+			<Text style={styles.title}>{title}</Text>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
 	container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-	title: { fontSize: 32, fontWeight: '700' },
+	title: { fontSize: 24, fontWeight: '700' },
 });
