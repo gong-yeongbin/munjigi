@@ -25,7 +25,7 @@ export default function RootLayout() {
 		<QueryClientProvider client={queryClient}>
 			<Stack screenOptions={{ headerShown: false }}>
 				<Stack.Protected guard={signedIn}>
-					<Stack.Screen name="(tabs)" />
+					<Stack.Screen name="(app)" />
 				</Stack.Protected>
 				<Stack.Protected guard={!signedIn}>
 					<Stack.Screen name="login" />

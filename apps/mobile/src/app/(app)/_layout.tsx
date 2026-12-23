@@ -1,0 +1,15 @@
+import { Stack } from 'expo-router';
+import { ProjectProvider } from '@/auth/project';
+
+// 로그인한 동안의 화면. 탭과 그 위로 겹쳐 여는 상세가 같은 프로젝트 상태를 본다.
+// 로그아웃하면 이 레이아웃이 내려가 선택 상태도 사라진다
+export default function AppLayout() {
+	return (
+		<ProjectProvider>
+			<Stack>
+				<Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+				<Stack.Screen name="events/[id]" options={{ title: '이벤트', headerBackTitle: '뒤로' }} />
+			</Stack>
+		</ProjectProvider>
+	);
+}

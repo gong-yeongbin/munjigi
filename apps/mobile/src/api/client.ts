@@ -24,6 +24,8 @@ api.interceptors.response.use(undefined, async (error: unknown) => {
 });
 
 export type Page<T> = { data: T[]; next_cursor: string | null };
+// 총 건수는 첫 쪽 응답에만 있다(다음 쪽은 null)
+export type CountedPage<T> = Page<T> & { total: number | null };
 
 // 백엔드 오류 본문 { code, message }
 export type ErrorBody = { code: string; message: string };

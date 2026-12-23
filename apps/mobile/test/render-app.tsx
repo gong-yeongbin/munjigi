@@ -2,11 +2,13 @@ import { act } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 import type { ComponentType } from 'react';
 import RootLayout from '@/app/_layout';
-import Connections from '@/app/(tabs)/connections';
-import Deliveries from '@/app/(tabs)/deliveries';
-import Events from '@/app/(tabs)/index';
-import TabsLayout from '@/app/(tabs)/_layout';
-import More from '@/app/(tabs)/more';
+import AppLayout from '@/app/(app)/_layout';
+import Connections from '@/app/(app)/(tabs)/connections';
+import Deliveries from '@/app/(app)/(tabs)/deliveries';
+import Events from '@/app/(app)/(tabs)/index';
+import TabsLayout from '@/app/(app)/(tabs)/_layout';
+import More from '@/app/(app)/(tabs)/more';
+import EventScreen from '@/app/(app)/events/[id]';
 import Login from '@/app/login';
 
 // renderRouter는 가짜 타이머를 켠다. MSW 응답·SecureStore 대기가 멈추지 않게 진짜 타이머로 되돌린다
@@ -24,11 +26,13 @@ export const renderApp = (initialUrl = '/') =>
 		{
 			_layout: RootLayout,
 			login: Login,
-			'(tabs)/_layout': TabsLayout,
-			'(tabs)/index': Events,
-			'(tabs)/deliveries': Deliveries,
-			'(tabs)/connections': Connections,
-			'(tabs)/more': More,
+			'(app)/_layout': AppLayout,
+			'(app)/(tabs)/_layout': TabsLayout,
+			'(app)/(tabs)/index': Events,
+			'(app)/(tabs)/deliveries': Deliveries,
+			'(app)/(tabs)/connections': Connections,
+			'(app)/(tabs)/more': More,
+			'(app)/events/[id]': EventScreen,
 		},
 		initialUrl,
 	);
