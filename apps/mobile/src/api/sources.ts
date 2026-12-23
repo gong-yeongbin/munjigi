@@ -1,6 +1,29 @@
 import { api, type Page } from './client';
 
-// 이벤트 화면이 소스 이름을 붙이고 필터에 쓴다. 나머지 필드는 3-4(소스 화면)에서 더한다
-export type Source = { id: number; project_id: number; slug: string; name: string };
+// 백엔드 DTO 그대로(snake_case). 서명 키는 응답에 없다(암호화 저장, 다시 조회 불가)
+export type SignatureConfig = {
+	header: string;
+	encoding?: 'hex' | 'base64';
+	secret_encoding?: 'utf8' | 'base64';
+	prefix?: string;
+	signed_payload?: string;
+	timestamp_header?: string;
+	tolerance_sec?: number;
+	event_id_header?: string;
+};
+export type Source = { id: number; project_id: number; slug: string; name: string; signature_config: SignatureConfig | null; created_at: string; updated_at: string };
+export type SourceBody = { name: string; signing_secret: string | null; signature_config: SignatureConfig | null };
 
-export const listSources = async (projectId: number) => (await api.get<Page<Source>>(`/projects/${projectId}/sources`, { params: { limit: 200 } })).data.data;
+const base = (projectId: number) => `/projects/${projectId}/sources`;
+
+export const listSources = async (projectId: number) => (await api.get<Page<Source>>(base(projectId), { params: { limit: 200 } })).data.data;
+export const createSource = async (projectId: number, body: SourceBody) => (await api.post<Source>(base(projectId), body)).data;
+export const updateSource = async (projectId: number, id: number, body: SourceBody) => (await api.patch<Source>(`${base(projectId)}/${id}`, body)).data;
+// 받는 주소를 새로 발급한다. 옛 주소는 바로 404
+export const rotateSourceSlug = async (projectId: number, id: number) => (await api.post<Source>(`${base(projectId)}/${id}/rotate-slug`)).data;
+export const deleteSource = async (projectId: number, id: number) => {
+	await api.delete(`${base(projectId)}/${id}`);
+};
+
+// 업체 설정에 넣을 받는 주소. 앱은 API 공개 주소를 바로 부르므로 그 뒤에 /in/<slug>(ADR 0009)
+export const ingressUrl = (slug: string) => `${process.env.EXPO_PUBLIC_API_URL}/in/${slug}`;

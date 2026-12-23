@@ -12,6 +12,9 @@ export default function AppLayout() {
 				<Stack.Screen name="deliveries/[id]" options={{ title: '전달', headerBackTitle: '뒤로' }} />
 				<Stack.Screen name="connections/new" options={{ title: '새 연결', headerBackTitle: '뒤로' }} />
 				<Stack.Screen name="connections/[id]" options={{ title: '연결', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="sources/index" options={{ title: '소스', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="sources/new" options={{ title: '새 소스', headerBackTitle: '뒤로' }} />
+				<Stack.Screen name="sources/[id]" options={{ title: '소스', headerBackTitle: '뒤로' }} />
 			</Stack>
 		</ProjectProvider>
 	);

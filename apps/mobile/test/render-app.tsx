@@ -10,6 +10,9 @@ import TabsLayout from '@/app/(app)/(tabs)/_layout';
 import More from '@/app/(app)/(tabs)/more';
 import ConnectionScreen from '@/app/(app)/connections/[id]';
 import NewConnection from '@/app/(app)/connections/new';
+import SourceScreen from '@/app/(app)/sources/[id]';
+import Sources from '@/app/(app)/sources/index';
+import NewSource from '@/app/(app)/sources/new';
 import DeliveryScreen from '@/app/(app)/deliveries/[id]';
 import EventScreen from '@/app/(app)/events/[id]';
 import Login from '@/app/login';
@@ -39,6 +42,9 @@ export const renderApp = (initialUrl = '/') =>
 			'(app)/deliveries/[id]': DeliveryScreen,
 			'(app)/connections/new': NewConnection,
 			'(app)/connections/[id]': ConnectionScreen,
+			'(app)/sources/index': Sources,
+			'(app)/sources/new': NewSource,
+			'(app)/sources/[id]': SourceScreen,
 		},
 		initialUrl,
 	);

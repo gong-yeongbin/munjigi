@@ -32,7 +32,16 @@ export default function Connections() {
 				data={query.data ?? []}
 				keyExtractor={(c) => String(c.id)}
 				refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
-				ListEmptyComponent={<Text style={styles.empty}>{message()}</Text>}
+				ListEmptyComponent={
+					<View>
+						<Text style={styles.empty}>{message()}</Text>
+						{query.isSuccess && (
+							<Pressable accessibilityRole="link" style={styles.link} onPress={() => router.push('/sources')}>
+								<Text style={styles.linkText}>소스</Text>
+							</Pressable>
+						)}
+					</View>
+				}
 				renderItem={({ item: c }) => (
 					<Pressable accessibilityRole="button" style={styles.card} onPress={() => router.push({ pathname: '/connections/[id]', params: { id: String(c.id) } })}>
 						<Text testID={`connection-line1-${c.id}`} style={styles.strong}>
@@ -55,6 +64,8 @@ const styles = StyleSheet.create({
 	button: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
 	disabled: { opacity: 0.4 },
 	empty: { textAlign: 'center', color: '#666', paddingVertical: 32 },
+	link: { alignSelf: 'center' },
+	linkText: { color: '#208AEF' },
 	card: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 8, gap: 4 },
 	strong: { fontWeight: '600' },
 	meta: { color: '#666', fontSize: 13 },
