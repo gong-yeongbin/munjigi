@@ -32,6 +32,24 @@ dist
 tfplan
 plan.txt
 
+# Expo (apps/mobile). 앱별 .gitignore를 두지 않고 여기서 관리한다
+.expo
+expo-env.d.ts
+.metro-health-check*
+.kotlin/
+*.orig.*
+.DS_Store
+# expo prebuild가 만드는 네이티브 폴더(Continuous Native Generation이라 올리지 않는다)
+apps/mobile/android/
+apps/mobile/ios/
+# 앱 서명 키·인증서
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+
 # IDE
 .idea
 

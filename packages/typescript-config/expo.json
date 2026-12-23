@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "display": "저장소 공통 옵션. Expo 기본값(expo/tsconfig.base)은 앱 tsconfig가 함께 extends 한다 — 이 패키지에는 expo가 설치되지 않아 여기서 해석할 수 없다",
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true
+  }
+}

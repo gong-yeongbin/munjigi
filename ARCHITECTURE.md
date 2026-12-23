@@ -9,6 +9,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 | 백엔드 API | 관리 API, 인그레스(`POST /in/:sourceSlug`), `/health`, Swagger(`/docs`). 진입점 `src/main.ts`(`AppModule`)         | `PORT`, 기본 3001 | `apps/backend`  |
 | 전달 워커  | 전달 큐를 읽어 목적지로 보내고 보존 배치를 돌린다. HTTP 서버 없음. 진입점 `src/main.consumer.ts`(`ConsumerModule`) | 없음              | `apps/backend`  |
 | 프론트엔드 | 랜딩과 대시보드(SPA)                                                                                               | 개발 서버 3000    | `apps/frontend` |
+| 모바일 앱  | 대시보드·랜딩·요금 안내를 담는 Android 앱(Expo, ADR 0009). 지금은 빈 첫 화면만 있다                                 | Metro 8081        | `apps/mobile`   |
 
 앱 간 통신
 
@@ -59,23 +60,27 @@ munjigi/
 │   │   ├── http/                    # IntelliJ HTTP Client 요청 파일 (컨트롤러 prefix 별)
 │   │   ├── Dockerfile               # API·워커·마이그레이션 이미지
 │   │   └── .env.example
-│   └── frontend/                    # React SPA
-│       ├── src/
-│       │   ├── App.tsx              # 라우트 표
-│       │   ├── main.tsx             # 진입점 (QueryClient, Router)
-│       │   ├── api/                 # axios 인스턴스와 엔드포인트별 함수
-│       │   ├── auth/                # 토큰 보관, 로그인 상태, 보호 라우트
-│       │   ├── components/          # 두 화면 이상이 쓰는 컴포넌트
-│       │   │   └── ui/              # shadcn/ui 컴포넌트
-│       │   ├── layout/              # 공개 틀과 대시보드 셸
-│       │   ├── lib/                 # 유틸리티
-│       │   ├── pages/
-│       │   │   └── <화면>/          # 화면 하나 (예: sources). 전용 컴포넌트·테스트 포함
-│       │   └── test/                # Vitest 셋업, MSW 핸들러, renderApp
-│       └── .env.example
+│   ├── frontend/                    # React SPA
+│   │   ├── src/
+│   │   │   ├── App.tsx              # 라우트 표
+│   │   │   ├── main.tsx             # 진입점 (QueryClient, Router)
+│   │   │   ├── api/                 # axios 인스턴스와 엔드포인트별 함수
+│   │   │   ├── auth/                # 토큰 보관, 로그인 상태, 보호 라우트
+│   │   │   ├── components/          # 두 화면 이상이 쓰는 컴포넌트
+│   │   │   │   └── ui/              # shadcn/ui 컴포넌트
+│   │   │   ├── layout/              # 공개 틀과 대시보드 셸
+│   │   │   ├── lib/                 # 유틸리티
+│   │   │   ├── pages/
+│   │   │   │   └── <화면>/          # 화면 하나 (예: sources). 전용 컴포넌트·테스트 포함
+│   │   │   └── test/                # Vitest 셋업, MSW 핸들러, renderApp
+│   │   └── .env.example
+│   └── mobile/                      # Expo(React Native) Android 앱
+│       ├── src/app/                 # expo-router 라우트 (_layout.tsx 가 QueryClient 제공)
+│       ├── __tests__/               # jest-expo 테스트 (src/app 밖이라 라우트로 안 잡힌다)
+│       └── app.json                 # Expo 설정 (패키지 dev.munjigi.app)
 ├── packages/
-│   ├── eslint-config/               # 공유 ESLint 설정 (base·nestjs·react·prettier)
-│   └── typescript-config/           # 공유 tsconfig (base·nestjs)
+│   ├── eslint-config/               # 공유 ESLint 설정 (base·nestjs·react·react-native·prettier)
+│   └── typescript-config/           # 공유 tsconfig (base·nestjs·expo)
 ├── infra/                           # Terraform
 │   ├── bootstrap/                   # 로컬에서 한 번 apply (CI 용 역할·상태 버킷)
 │   ├── bootstrap-a/                 # 백엔드 계정 쪽 로컬 1회 apply

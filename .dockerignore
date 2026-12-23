@@ -13,9 +13,11 @@
 .claude
 docs
 infra
-# frozen-lockfile 검증에 워크스페이스 전체 package.json이 필요해 프론트는 그 파일만 남긴다
+# frozen-lockfile 검증에 워크스페이스 전체 package.json이 필요해 프론트·모바일은 그 파일만 남긴다
 apps/frontend/*
 !apps/frontend/package.json
+apps/mobile/*
+!apps/mobile/package.json
 # 테스트·.http 파일은 이미지에 필요 없다. prisma/는 마이그레이션과 스키마라 남긴다
 apps/backend/test
 apps/backend/http

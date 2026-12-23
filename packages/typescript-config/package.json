@@ -5,6 +5,7 @@
   "license": "MIT",
   "exports": {
     "./base.json": "./base.json",
-    "./nestjs.json": "./nestjs.json"
+    "./nestjs.json": "./nestjs.json",
+    "./expo.json": "./expo.json"
   }
 }

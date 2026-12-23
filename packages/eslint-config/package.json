@@ -7,6 +7,7 @@
     "./base": "./base.js",
     "./nestjs": "./nestjs.js",
     "./react": "./react.js",
+    "./react-native": "./react-native.js",
     "./prettier": "./prettier.js"
   },
   "devDependencies": {
