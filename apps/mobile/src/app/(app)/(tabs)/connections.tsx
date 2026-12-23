@@ -36,9 +36,14 @@ export default function Connections() {
 					<View>
 						<Text style={styles.empty}>{message()}</Text>
 						{query.isSuccess && (
-							<Pressable accessibilityRole="link" style={styles.link} onPress={() => router.push('/sources')}>
-								<Text style={styles.linkText}>소스</Text>
-							</Pressable>
+							<View style={styles.links}>
+								<Pressable accessibilityRole="link" style={styles.link} onPress={() => router.push('/sources')}>
+									<Text style={styles.linkText}>소스</Text>
+								</Pressable>
+								<Pressable accessibilityRole="link" style={styles.link} onPress={() => router.push('/destinations')}>
+									<Text style={styles.linkText}>목적지</Text>
+								</Pressable>
+							</View>
 						)}
 					</View>
 				}
@@ -64,6 +69,7 @@ const styles = StyleSheet.create({
 	button: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
 	disabled: { opacity: 0.4 },
 	empty: { textAlign: 'center', color: '#666', paddingVertical: 32 },
+	links: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
 	link: { alignSelf: 'center' },
 	linkText: { color: '#208AEF' },
 	card: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 8, gap: 4 },

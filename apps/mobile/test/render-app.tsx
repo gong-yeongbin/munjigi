@@ -13,6 +13,9 @@ import NewConnection from '@/app/(app)/connections/new';
 import SourceScreen from '@/app/(app)/sources/[id]';
 import Sources from '@/app/(app)/sources/index';
 import NewSource from '@/app/(app)/sources/new';
+import DestinationScreen from '@/app/(app)/destinations/[id]';
+import Destinations from '@/app/(app)/destinations/index';
+import NewDestination from '@/app/(app)/destinations/new';
 import DeliveryScreen from '@/app/(app)/deliveries/[id]';
 import EventScreen from '@/app/(app)/events/[id]';
 import Login from '@/app/login';
@@ -45,6 +48,9 @@ export const renderApp = (initialUrl = '/') =>
 			'(app)/sources/index': Sources,
 			'(app)/sources/new': NewSource,
 			'(app)/sources/[id]': SourceScreen,
+			'(app)/destinations/index': Destinations,
+			'(app)/destinations/new': NewDestination,
+			'(app)/destinations/[id]': DestinationScreen,
 		},
 		initialUrl,
 	);
