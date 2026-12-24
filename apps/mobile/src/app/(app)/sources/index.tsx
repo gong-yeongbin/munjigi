@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { listSources, type Source } from '@/api/sources';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
+import { errorMessage } from '@/shared/api/client';
+import { listSources, type Source } from '@/features/sources/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
 
 // 소스 목록(더보기 → 소스). 웹훅을 받는 주소, 소스마다 하나. 카드를 누르면 상세, "새 소스"로 만든다
 export default function Sources() {

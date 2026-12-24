@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { signOut } from '@/auth/session';
+import { signOut } from '@/features/auth/session';
 
 const MENU = [
 	['소스', '/sources'],

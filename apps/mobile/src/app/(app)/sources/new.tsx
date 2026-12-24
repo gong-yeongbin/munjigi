@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { createSource, type SourceBody } from '@/api/sources';
-import { useProject } from '@/auth/project';
-import { SourceForm } from '@/components/sources/SourceForm';
+import { errorMessage } from '@/shared/api/client';
+import { createSource, type SourceBody } from '@/features/sources/api';
+import { useProject } from '@/features/projects/project';
+import { SourceForm } from '@/features/sources/SourceForm';
 
 // 새 소스. 만들면 받는 주소를 바로 보도록 그 소스 상세로 바꿔 연다
 export default function NewSource() {

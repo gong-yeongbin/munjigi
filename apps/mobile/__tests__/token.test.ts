@@ -1,5 +1,5 @@
 import * as SecureStore from 'expo-secure-store';
-import { clearProjectId, clearToken, getProjectId, getToken, setProjectId, setToken } from '@/auth/token';
+import { clearProjectId, clearToken, getProjectId, getToken, setProjectId, setToken } from '@/shared/api/token';
 
 describe('토큰 보관', () => {
 	it('토큰: SecureStore에 저장한 값을 읽고, 지우면 null', async () => {

@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
-import { bulkRetry, cancelDelivery, getDelivery, listDeliveries, retryDelivery, TRIGGER_LABEL } from '@/api/deliveries';
-import { listDestinations } from '@/api/destinations';
+import { bulkRetry, cancelDelivery, getDelivery, listDeliveries, retryDelivery, TRIGGER_LABEL } from '@/features/deliveries/api';
+import { listDestinations } from '@/features/destinations/api';
 import { server, url } from '../test/server';
 
 describe('전달 화면 API', () => {

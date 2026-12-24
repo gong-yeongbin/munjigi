@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { FAQ, INCLUDED, PLANS } from '@/components/pricing';
+import { FAQ, INCLUDED, PLANS } from '@/features/pricing/pricing';
 
 // 요금. 플랜별 가격과 한도만 보여 준다. 결제·플랜 변경 버튼과 웹 결제 링크는 두지 않는다(ADR 0009, App Store 심사 지침 3.1).
 // 더보기·사용량에서 연다. 로그인 전에도 주소로 열 수 있게 보호 그룹 밖 루트 스택에 둔다

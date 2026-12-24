@@ -1,8 +1,8 @@
 import { http, HttpResponse } from 'msw';
-import { errorMessage } from '@/api/client';
-import { getEvent, getEventBody, listEvents, replayEvent } from '@/api/events';
-import { listRejected, REASON_LABEL } from '@/api/rejected';
-import { listSources } from '@/api/sources';
+import { errorMessage } from '@/shared/api/client';
+import { getEvent, getEventBody, listEvents, replayEvent } from '@/features/events/api';
+import { listRejected, REASON_LABEL } from '@/features/events/rejected-api';
+import { listSources } from '@/features/sources/api';
 import { server, url } from '../test/server';
 
 // 요청 경로·쿼리를 기록한다

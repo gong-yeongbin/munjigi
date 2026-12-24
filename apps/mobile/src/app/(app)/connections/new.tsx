@@ -2,13 +2,13 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { createConnection, DEFAULT_RETRY } from '@/api/connections';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
-import { draftOf, RetryFields, ruleOf } from '@/components/connections/RetryFields';
-import { useConnections } from '@/components/connections/useConnections';
-import { Choices, section } from '@/components/events/FilterSheet';
+import { errorMessage } from '@/shared/api/client';
+import { createConnection, DEFAULT_RETRY } from '@/features/connections/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
+import { draftOf, RetryFields, ruleOf } from '@/features/connections/RetryFields';
+import { useConnections } from '@/features/connections/useConnections';
+import { Choices, section } from '@/features/events/FilterSheet';
 
 type Named = { id: number; name: string };
 

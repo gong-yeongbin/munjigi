@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { loginWithGoogle } from '@/api/auth';
-import { errorMessage } from '@/api/client';
-import { GoogleSignInError, googleEnabled, googleIdToken } from '@/auth/google';
-import { signIn } from '@/auth/session';
+import { loginWithGoogle } from '@/features/auth/api';
+import { errorMessage } from '@/shared/api/client';
+import { GoogleSignInError, googleEnabled, googleIdToken } from '@/features/auth/google';
+import { signIn } from '@/features/auth/session';
 
 // 로그인. 성공하면 보호 라우팅이 탭으로 옮긴다.
 // 구글 client ID가 없는 로컬·Expo Go에서는 EXPO_PUBLIC_DEV_TOKEN(시드 유저)으로 들어가는 개발용 버튼

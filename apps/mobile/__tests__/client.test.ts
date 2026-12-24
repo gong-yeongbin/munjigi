@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
-import { api, errorMessage } from '@/api/client';
-import { setToken } from '@/auth/token';
+import { api, errorMessage } from '@/shared/api/client';
+import { setToken } from '@/shared/api/token';
 import { server, url } from '../test/server';
 
 describe('API 클라이언트', () => {

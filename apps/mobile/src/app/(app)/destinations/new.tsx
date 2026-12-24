@@ -1,10 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Alert, ScrollView, StyleSheet } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { createDestination, type DestinationBody } from '@/api/destinations';
-import { useProject } from '@/auth/project';
-import { DestinationForm } from '@/components/destinations/DestinationForm';
+import { errorMessage } from '@/shared/api/client';
+import { createDestination, type DestinationBody } from '@/features/destinations/api';
+import { useProject } from '@/features/projects/project';
+import { DestinationForm } from '@/features/destinations/DestinationForm';
 
 // 새 목적지. 만들면 목록으로 돌아간다(연결 화면에서 소스와 잇는다)
 export default function NewDestination() {

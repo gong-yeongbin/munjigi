@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { type Destination, type DestinationBody, deleteDestination, listDestinations, updateDestination } from '@/api/destinations';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
-import { DestinationForm } from '@/components/destinations/DestinationForm';
+import { errorMessage } from '@/shared/api/client';
+import { type Destination, type DestinationBody, deleteDestination, listDestinations, updateDestination } from '@/features/destinations/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
+import { DestinationForm } from '@/features/destinations/DestinationForm';
 
 // 목적지 하나(웹의 오른쪽 시트 대신 다음 화면). 수정과 삭제. 목록 캐시에서 찾는다
 export default function DestinationScreen() {

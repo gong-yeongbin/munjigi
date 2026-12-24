@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { ReceivedList } from '@/components/events/ReceivedList';
-import { RejectedList } from '@/components/events/RejectedList';
-import { Segmented } from '@/components/Segmented';
+import { ReceivedList } from '@/features/events/ReceivedList';
+import { RejectedList } from '@/features/events/RejectedList';
+import { Segmented } from '@/shared/ui/Segmented';
 
 type View_ = 'received' | 'rejected';
 

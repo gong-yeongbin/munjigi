@@ -1,9 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SplashScreen, Stack } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { queryClient } from '@/api/query-client';
-import { restoreSession, useSession } from '@/auth/session';
-import { Splash } from '@/components/Splash';
+import { queryClient } from '@/shared/api/query-client';
+import { restoreSession, useSession } from '@/features/auth/session';
+import { Splash } from '@/features/auth/Splash';
 
 const SPLASH_MS = 2000;
 

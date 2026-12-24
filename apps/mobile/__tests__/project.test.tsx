@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { http, HttpResponse } from 'msw';
-import { signOut } from '@/auth/session';
-import { getProjectId, setProjectId, setToken } from '@/auth/token';
+import { signOut } from '@/features/auth/session';
+import { getProjectId, setProjectId, setToken } from '@/shared/api/token';
 import { renderApp } from '../test/render-app';
 import { project, server, url } from '../test/server';
 

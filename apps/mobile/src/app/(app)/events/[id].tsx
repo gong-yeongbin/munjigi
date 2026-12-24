@@ -2,14 +2,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { type Delivery, type EventDetail, getEvent, getEventBody, replayEvent } from '@/api/events';
-import { useProject } from '@/auth/project';
-import { bytes, headerLines, requestLine } from '@/components/events/format';
-import { useSources } from '@/components/events/useSources';
-import { Segmented } from '@/components/Segmented';
-import { STATUS_LABEL } from '@/components/status';
-import { formatTime, fromNow } from '@/components/time';
+import { errorMessage } from '@/shared/api/client';
+import { type Delivery, type EventDetail, getEvent, getEventBody, replayEvent } from '@/features/events/api';
+import { useProject } from '@/features/projects/project';
+import { bytes, headerLines, requestLine } from '@/features/events/format';
+import { useSources } from '@/features/sources/useSources';
+import { Segmented } from '@/shared/ui/Segmented';
+import { STATUS_LABEL } from '@/features/events/status';
+import { formatTime, fromNow } from '@/shared/lib/time';
 
 type Part = 'deliveries' | 'headers' | 'body';
 

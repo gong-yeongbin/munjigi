@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Tabs } from 'expo-router';
 import type { ComponentProps } from 'react';
 import type { ColorValue } from 'react-native';
-import { ProjectHeader } from '@/components/ProjectHeader';
+import { ProjectHeader } from '@/features/projects/ProjectHeader';
 
 type IconProps = ComponentProps<typeof Ionicons>;
 type IconName = IconProps['name'];

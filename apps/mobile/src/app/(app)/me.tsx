@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { getMe } from '@/api/users';
-import { PLAN_LABEL } from '@/components/plan';
-import { formatTime } from '@/components/time';
+import { errorMessage } from '@/shared/api/client';
+import { getMe } from '@/features/account/api';
+import { PLAN_LABEL } from '@/features/account/plan';
+import { formatTime } from '@/shared/lib/time';
 
 // 로그인한 내 계정. 구글에서 받은 이름·이메일이라 여기서 바꾸지 않는다. 로그아웃은 더보기 목록에 있다
 export default function MeScreen() {

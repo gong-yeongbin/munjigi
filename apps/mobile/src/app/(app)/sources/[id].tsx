@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Alert, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { deleteSource, ingressUrl, listSources, rotateSourceSlug, type Source, type SourceBody, updateSource } from '@/api/sources';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
-import { SourceForm } from '@/components/sources/SourceForm';
+import { errorMessage } from '@/shared/api/client';
+import { deleteSource, ingressUrl, listSources, rotateSourceSlug, type Source, type SourceBody, updateSource } from '@/features/sources/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
+import { SourceForm } from '@/features/sources/SourceForm';
 
 // 소스 하나(웹의 오른쪽 시트 대신 다음 화면). 받는 주소(공유·새로 발급), 이름·서명 수정, 삭제. 목록 캐시에서 찾는다
 export default function SourceScreen() {

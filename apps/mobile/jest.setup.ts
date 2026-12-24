@@ -1,5 +1,5 @@
 import { notifyManager } from '@tanstack/react-query';
-import { queryClient } from './src/api/query-client';
+import { queryClient } from '@/shared/api/query-client';
 import { server, API } from './test/server';
 
 process.env.EXPO_PUBLIC_API_URL = API;

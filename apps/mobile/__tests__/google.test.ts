@@ -1,5 +1,5 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { GoogleSignInError, googleEnabled, googleIdToken, googleSignOut } from '@/auth/google';
+import { GoogleSignInError, googleEnabled, googleIdToken, googleSignOut } from '@/features/auth/google';
 
 const signIn = jest.mocked(GoogleSignin.signIn);
 

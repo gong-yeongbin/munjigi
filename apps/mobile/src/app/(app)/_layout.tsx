@@ -1,5 +1,5 @@
 import { Stack } from 'expo-router';
-import { ProjectProvider } from '@/auth/project';
+import { ProjectProvider } from '@/features/projects/project';
 
 // 로그인한 동안의 화면. 탭과 그 위로 겹쳐 여는 상세가 같은 프로젝트 상태를 본다.
 // 로그아웃하면 이 레이아웃이 내려가 선택 상태도 사라진다

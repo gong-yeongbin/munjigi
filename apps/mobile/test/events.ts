@@ -1,7 +1,7 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
 import { http, HttpResponse } from 'msw';
-import * as clock from '@/components/clock';
-import { setToken } from '@/auth/token';
+import * as clock from '@/shared/lib/clock';
+import { setToken } from '@/shared/api/token';
 import { project, server, url } from './server';
 
 // 이벤트 화면 테스트 공통: 지금 = 2026-03-10 12:00 KST, 토큰 jwt, 프로젝트 alpha(1)·beta(2), 소스 stripe(3)

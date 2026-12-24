@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { signIn } from '@/auth/session';
+import { signIn } from '@/features/auth/session';
 import { setupEvents } from './events';
 import { server, url } from './server';
 

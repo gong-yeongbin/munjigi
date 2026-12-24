@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { getUsage, type Usage } from '@/api/usage';
-import { PLAN_LABEL } from '@/components/plan';
+import { errorMessage } from '@/shared/api/client';
+import { getUsage, type Usage } from '@/features/account/usage-api';
+import { PLAN_LABEL } from '@/features/account/plan';
 
 // '202610' → '2026년 10월'
 const monthLabel = (period: string) => `${period.slice(0, 4)}년 ${Number(period.slice(4))}월`;

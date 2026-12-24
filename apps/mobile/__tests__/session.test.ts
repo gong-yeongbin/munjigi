@@ -1,9 +1,9 @@
 import { renderHook, act } from '@testing-library/react-native';
 import { http, HttpResponse } from 'msw';
-import { api } from '@/api/client';
-import { queryClient } from '@/api/query-client';
-import { restoreSession, signIn, signOut, useSession } from '@/auth/session';
-import { getProjectId, getToken, setProjectId, setToken } from '@/auth/token';
+import { api } from '@/shared/api/client';
+import { queryClient } from '@/shared/api/query-client';
+import { restoreSession, signIn, signOut, useSession } from '@/features/auth/session';
+import { getProjectId, getToken, setProjectId, setToken } from '@/shared/api/token';
 import { server, url } from '../test/server';
 
 describe('로그인 상태', () => {

@@ -2,12 +2,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { type Connection, deleteConnection, pauseConnection, updateConnection } from '@/api/connections';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
-import { draftOf, RetryFields, ruleOf } from '@/components/connections/RetryFields';
-import { useConnections } from '@/components/connections/useConnections';
+import { errorMessage } from '@/shared/api/client';
+import { type Connection, deleteConnection, pauseConnection, updateConnection } from '@/features/connections/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
+import { draftOf, RetryFields, ruleOf } from '@/features/connections/RetryFields';
+import { useConnections } from '@/features/connections/useConnections';
 
 // 연결 하나(웹의 오른쪽 시트 대신 다음 화면). 목록 캐시에서 찾는다(단건 조회 API를 따로 부르지 않는다)
 export default function ConnectionScreen() {

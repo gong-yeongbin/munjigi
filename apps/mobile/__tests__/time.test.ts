@@ -1,7 +1,7 @@
-import * as clock from '@/components/clock';
-import { period } from '@/components/events/period';
-import { STATUS_LABEL } from '@/components/status';
-import { formatTime, fromNow } from '@/components/time';
+import * as clock from '@/shared/lib/clock';
+import { period } from '@/shared/lib/period';
+import { STATUS_LABEL } from '@/features/events/status';
+import { formatTime, fromNow } from '@/shared/lib/time';
 import { NOW } from '../test/events';
 
 describe('시각 도구', () => {

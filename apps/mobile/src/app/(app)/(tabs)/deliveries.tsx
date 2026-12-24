@@ -1,10 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useProject } from '@/auth/project';
-import { BulkRetrySheet } from '@/components/deliveries/BulkRetrySheet';
-import { DeliveryList } from '@/components/deliveries/DeliveryList';
-import { useDestinations } from '@/components/deliveries/useDestinations';
+import { useProject } from '@/features/projects/project';
+import { BulkRetrySheet } from '@/features/deliveries/BulkRetrySheet';
+import { DeliveryList } from '@/features/deliveries/DeliveryList';
+import { useDestinations } from '@/features/destinations/useDestinations';
 
 // 전달 탭. 목적지로 보낸 전달 목록과 일괄 재시도.
 // 이벤트 상세에서 오면 ?event_id=로 그 이벤트의 전달만 본다. 이벤트 ID는 프로젝트에 딸려 있어 프로젝트를 바꾸면 푼다

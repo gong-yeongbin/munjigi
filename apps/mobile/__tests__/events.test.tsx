@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { http, HttpResponse } from 'msw';
-import { clearToken, getToken } from '@/auth/token';
-import { signOut } from '@/auth/session';
+import { clearToken, getToken } from '@/shared/api/token';
+import { signOut } from '@/features/auth/session';
 import { event, page, params, pullToRefresh, reachEnd, record, restoreClock, setupEvents } from '../test/events';
 import { renderApp } from '../test/render-app';
 import { project, server, url } from '../test/server';

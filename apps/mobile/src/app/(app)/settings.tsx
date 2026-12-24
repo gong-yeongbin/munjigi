@@ -2,10 +2,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { deleteProject, getSigningSecret, rotateSigningSecret, updateProject } from '@/api/projects';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
+import { errorMessage } from '@/shared/api/client';
+import { deleteProject, getSigningSecret, rotateSigningSecret, updateProject } from '@/features/projects/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
 
 // 지금 보고 있는 프로젝트의 설정. 이름, 전달 서명 키, 삭제
 export default function Settings() {

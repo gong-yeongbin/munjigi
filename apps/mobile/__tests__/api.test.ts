@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
-import { loginWithGoogle } from '@/api/auth';
-import { createProject, listProjects } from '@/api/projects';
+import { loginWithGoogle } from '@/features/auth/api';
+import { createProject, listProjects } from '@/features/projects/api';
 import { project, server, url } from '../test/server';
 
 describe('API 함수', () => {

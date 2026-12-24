@@ -1,10 +1,10 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { http, HttpResponse } from 'msw';
-import { signOut } from '@/auth/session';
-import { api } from '@/api/client';
-import { queryClient } from '@/api/query-client';
-import { getProjectId, getToken, setProjectId, setToken } from '@/auth/token';
+import { signOut } from '@/features/auth/session';
+import { api } from '@/shared/api/client';
+import { queryClient } from '@/shared/api/query-client';
+import { getProjectId, getToken, setProjectId, setToken } from '@/shared/api/token';
 import { renderApp } from '../test/render-app';
 import { server, url } from '../test/server';
 

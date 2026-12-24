@@ -1,10 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { type Destination, listDestinations } from '@/api/destinations';
-import { useProject } from '@/auth/project';
-import { Button } from '@/components/Button';
+import { errorMessage } from '@/shared/api/client';
+import { type Destination, listDestinations } from '@/features/destinations/api';
+import { useProject } from '@/features/projects/project';
+import { Button } from '@/shared/ui/Button';
 
 // 목적지 목록(더보기 → 목적지). 웹훅을 보낼 고객 서버. 카드를 누르면 상세, "새 목적지"로 만든다
 export default function Destinations() {

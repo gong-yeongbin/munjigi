@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { type Connection, describeRetry } from '@/api/connections';
-import { useProject } from '@/auth/project';
-import { useConnections } from '@/components/connections/useConnections';
+import { errorMessage } from '@/shared/api/client';
+import { type Connection, describeRetry } from '@/features/connections/api';
+import { useProject } from '@/features/projects/project';
+import { useConnections } from '@/features/connections/useConnections';
 
 // 연결 탭. 소스 → 목적지 연결 목록(최대 200개 한 번에). 카드를 누르면 상세, "새 연결"로 만든다
 export default function Connections() {

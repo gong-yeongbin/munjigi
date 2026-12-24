@@ -2,12 +2,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { errorMessage } from '@/api/client';
-import { cancelDelivery, type DeliveryAttempt, type DeliveryDetail, getDelivery, retryDelivery, TRIGGER_LABEL } from '@/api/deliveries';
-import { useProject } from '@/auth/project';
-import { useDestinations } from '@/components/deliveries/useDestinations';
-import { STATUS_LABEL } from '@/components/status';
-import { formatTime } from '@/components/time';
+import { errorMessage } from '@/shared/api/client';
+import { cancelDelivery, type DeliveryAttempt, type DeliveryDetail, getDelivery, retryDelivery, TRIGGER_LABEL } from '@/features/deliveries/api';
+import { useProject } from '@/features/projects/project';
+import { useDestinations } from '@/features/destinations/useDestinations';
+import { STATUS_LABEL } from '@/features/events/status';
+import { formatTime } from '@/shared/lib/time';
 
 const CANCELABLE = ['pending', 'failed', 'held'];
 

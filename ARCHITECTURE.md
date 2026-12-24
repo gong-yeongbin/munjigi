@@ -9,7 +9,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 | 백엔드 API | 관리 API, 인그레스(`POST /in/:sourceSlug`), `/health`, Swagger(`/docs`). 진입점 `src/main.ts`(`AppModule`)         | `PORT`, 기본 3001 | `apps/backend`  |
 | 전달 워커  | 전달 큐를 읽어 목적지로 보내고 보존 배치를 돌린다. HTTP 서버 없음. 진입점 `src/main.consumer.ts`(`ConsumerModule`) | 없음              | `apps/backend`  |
 | 프론트엔드 | 랜딩과 대시보드(SPA)                                                                                               | 개발 서버 3000    | `apps/frontend` |
-| 모바일 앱  | 대시보드·요금 안내를 담는 Android 앱(Expo, ADR 0009·0010). 결제·플랜 변경은 없다                                    | Metro 8081        | `apps/mobile`   |
+| 모바일 앱  | 대시보드·요금 안내를 담는 Android 앱(Expo, ADR 0009·0010·0011). 결제·플랜 변경은 없다                               | Metro 8081        | `apps/mobile`   |
 
 앱 간 통신
 
@@ -77,8 +77,16 @@ munjigi/
 │   │   │   └── test/                # Vitest 셋업, MSW 핸들러, renderApp
 │   │   └── .env.example
 │   └── mobile/                      # Expo(React Native) Android 앱
-│       ├── src/app/                 # expo-router 라우트 (_layout.tsx 가 QueryClient 제공)
+│       ├── src/
+│       │   ├── app/                 # expo-router 라우트만 (_layout.tsx 가 QueryClient 제공)
+│       │   ├── features/
+│       │   │   └── <기능>/          # 기능 하나 (예: deliveries). api.ts, 컴포넌트, 훅, 순수 함수
+│       │   └── shared/              # 특정 기능을 모르는 코드
+│       │       ├── api/             # axios 인스턴스, QueryClient, 토큰 보관
+│       │       ├── ui/              # 공용 컴포넌트
+│       │       └── lib/             # 시각 계산 같은 순수 함수
 │       ├── __tests__/               # jest-expo 테스트 (src/app 밖이라 라우트로 안 잡힌다)
+│       ├── test/                    # 테스트 도우미 (MSW 서버, renderApp)
 │       └── app.json                 # Expo 설정 (패키지 dev.munjigi.app)
 ├── packages/
 │   ├── eslint-config/               # 공유 ESLint 설정 (base·nestjs·react·react-native·prettier)
@@ -168,6 +176,13 @@ controller → service → ports ← adapters → infra
 1. `apps/frontend/src/pages/<화면>/` 에 화면을 만들고 `App.tsx` 에 라우트를 추가한다.
 2. API 함수는 `src/api/<리소스>.ts` 에 둔다.
 3. 테스트는 화면 폴더 안 `*.test.tsx`, API 는 `src/test/` 의 MSW 핸들러로 흉내 낸다.
+
+모바일 앱 (ADR 0011)
+
+1. 기능 코드는 `apps/mobile/src/features/<기능>/` 에 둔다. API 함수와 타입은 `api.ts`.
+2. 화면은 `src/app/` 에 라우트 파일로 추가한다. 라우트 파일은 `features/` 와 `shared/` 를 import 해서 화면을 짠다.
+3. 특정 기능을 모르는 코드만 `src/shared/` 에 둔다. `shared` 는 `features`·`app` 을, `features` 는 `app` 을 import 하지 않는다(`eslint.config.mjs` 가 검사).
+4. 테스트는 `__tests__/`, API 는 `test/server.ts` 의 MSW 로 흉내 낸다.
 
 공유 타입
 
