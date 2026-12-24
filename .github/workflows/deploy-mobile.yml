@@ -72,10 +72,13 @@ jobs:
       - name: EAS 빌드
         id: build
         working-directory: apps/mobile
+        # shell을 적어야 pipefail이 켜져 eas build 실패가 jq 뒤에 묻히지 않는다
+        shell: bash
         env:
           PROFILE: ${{ inputs.profile }}
         run: |
           BUILD_ID=$(eas build --platform android --profile "$PROFILE" --non-interactive --json | jq -r '.[0].id')
+          if [ -z "$BUILD_ID" ] || [ "$BUILD_ID" = "null" ]; then echo "빌드 ID를 받지 못했다"; exit 1; fi
           echo "빌드 ID: $BUILD_ID"
           echo "id=$BUILD_ID" >> "$GITHUB_OUTPUT"
 
