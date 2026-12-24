@@ -12,6 +12,7 @@ import { EventsPage } from './pages/events/EventsPage';
 import { LoginPage } from './pages/login/LoginPage';
 import { MePage } from './pages/me/MePage';
 import { PricingPage } from './pages/pricing/PricingPage';
+import { PrivacyPage } from './pages/privacy/PrivacyPage';
 import { ProjectSettingsPage } from './pages/settings/ProjectSettingsPage';
 import { SourcesPage } from './pages/sources/SourcesPage';
 import { UsagePage } from './pages/usage/UsagePage';
@@ -27,6 +28,7 @@ export function App() {
 				<Routes>
 					<Route path="/" element={<LandingPage />} />
 					<Route path="/pricing" element={<PricingPage />} />
+					<Route path="/privacy" element={<PrivacyPage />} />
 					<Route path="/docs" element={<DocsPage />} />
 					<Route path="/docs/:chapter" element={<DocsPage />} />
 					<Route path="/developers" element={<ComingSoon title="개발자" />} />

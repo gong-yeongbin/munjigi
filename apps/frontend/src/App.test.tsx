@@ -25,6 +25,16 @@ describe('App', () => {
 		expect(screen.getByRole('button', { name: /Google 계정으로 로그인/ })).toBeDefined();
 	});
 
+	it('/privacy 는 개인정보처리방침이다', () => {
+		localStorage.clear();
+		render(withQuery(
+			<MemoryRouter initialEntries={['/privacy']}>
+				<App />
+			</MemoryRouter>)
+		);
+		expect(screen.getByRole('heading', { level: 1, name: '개인정보처리방침' })).toBeDefined();
+	});
+
 	it('/developers 는 준비 중이다. 상단 메뉴에는 없다', () => {
 		localStorage.clear();
 		render(withQuery(

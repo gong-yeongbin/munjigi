@@ -81,12 +81,15 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 
 			<main>{children}</main>
 
-			{/* 푸터는 한 줄. 왼쪽에 설명·GitHub, 오른쪽에 저작권. 앞 블록에 바로 붙는다 */}
+			{/* 푸터는 한 줄. 왼쪽에 설명·GitHub·개인정보처리방침, 오른쪽에 저작권. 앞 블록에 바로 붙는다 */}
 			<footer className="wrap flex items-baseline gap-6 py-10 text-[15px] text-ink-muted">
 				<span>웹훅 수신 게이트웨이</span>
 				<a href="https://github.com/gong-yeongbin/munjigi" target="_blank" rel="noreferrer" className="text-primary underline-offset-4 hover:underline">
 					GitHub
 				</a>
+				<Link to="/privacy" className="underline-offset-4 hover:underline">
+					개인정보처리방침
+				</Link>
 				<span className="ml-auto">© 2026 munjigi</span>
 			</footer>
 		</div>
