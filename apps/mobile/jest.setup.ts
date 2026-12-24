@@ -3,8 +3,6 @@ import { queryClient } from './src/api/query-client';
 import { server, API } from './test/server';
 
 process.env.EXPO_PUBLIC_API_URL = API;
-// 기간 경계(기기 시간 0시)가 실행 환경마다 달라지지 않게
-process.env.TZ = 'Asia/Seoul';
 // 실패 응답 테스트가 재시도(기본 3번, 백오프)를 기다리지 않게
 queryClient.setDefaultOptions({ queries: { retry: false } });
 // Query의 변경 알림은 기본이 setTimeout(0)이다. renderRouter가 켠 가짜 타이머에 걸리면 알림이 사라져 화면이 안 바뀐다.
