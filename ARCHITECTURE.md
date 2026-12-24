@@ -9,7 +9,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 | 백엔드 API | 관리 API, 인그레스(`POST /in/:sourceSlug`), `/health`, Swagger(`/docs`). 진입점 `src/main.ts`(`AppModule`)         | `PORT`, 기본 3001 | `apps/backend`  |
 | 전달 워커  | 전달 큐를 읽어 목적지로 보내고 보존 배치를 돌린다. HTTP 서버 없음. 진입점 `src/main.consumer.ts`(`ConsumerModule`) | 없음              | `apps/backend`  |
 | 프론트엔드 | 랜딩과 대시보드(SPA)                                                                                               | 개발 서버 3000    | `apps/frontend` |
-| 모바일 앱  | 대시보드·랜딩·요금 안내를 담는 Android 앱(Expo, ADR 0009). 결제·플랜 변경은 없다                                    | Metro 8081        | `apps/mobile`   |
+| 모바일 앱  | 대시보드·요금 안내를 담는 Android 앱(Expo, ADR 0009·0010). 결제·플랜 변경은 없다                                    | Metro 8081        | `apps/mobile`   |
 
 앱 간 통신
 

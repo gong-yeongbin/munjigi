@@ -1,6 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import { renderRouter } from 'expo-router/testing-library';
 import { http, HttpResponse } from 'msw';
+import RootLayout from '@/app/_layout';
+import Login from '@/app/login';
 import { signOut } from '@/auth/session';
 import { getToken } from '@/auth/token';
 import { FAQ, INCLUDED, PLANS } from '@/components/pricing';
@@ -14,32 +17,33 @@ afterEach(async () => {
 	restoreClock();
 });
 
-describe('랜딩(로그인 전 첫 화면)', () => {
-	beforeEach(async () => {
+describe('스플래시', () => {
+	const title = '웹훅을 안전하게 받아\n끝까지 전달합니다';
+
+	it('로그아웃 상태로 켜면 소개를 2초 보여 주고 로그인 화면으로 넘어간다', async () => {
 		await signOut();
-	});
-
-	it('제목·소개·로그인 버튼 하나·주요 기능 6개·마무리 문구', async () => {
-		await renderApp();
-		expect(await screen.findByText('웹훅을 안전하게 받아 끝까지 전달합니다')).toBeOnTheScreen();
-		expect(screen.getByText('외부 서비스가 보내는 웹훅을 munjigi가 먼저 받아 저장하고, 내 서버가 응답하지 않으면 자동으로 재시도합니다. 모든 요청이 기록되고 언제든 다시 보낼 수 있습니다.')).toBeOnTheScreen();
-		expect(screen.getAllByRole('button')).toHaveLength(1);
+		// renderRouter가 켠 가짜 타이머로 2초를 직접 흘린다
+		await renderRouter({ _layout: RootLayout, login: Login }, { initialUrl: '/login' });
+		expect(screen.getByText(title)).toBeOnTheScreen();
+		for (const feature of ['받는 즉시 저장', '실패하면 자동 재시도', '언제든 다시 보내기']) expect(screen.getByText(`✓ ${feature}`)).toBeOnTheScreen();
+		expect(screen.queryByRole('button')).toBeNull();
+		await act(() => jest.advanceTimersByTime(1900));
+		expect(screen.getByText(title)).toBeOnTheScreen();
+		await act(() => jest.advanceTimersByTime(100));
+		expect(screen.queryByText(title)).toBeNull();
 		expect(screen.getByRole('button', { name: '개발용 로그인' })).toBeOnTheScreen();
-		expect(screen.getByText('주요 기능')).toBeOnTheScreen();
-		for (const title of ['받는 즉시 저장하고 중복은 걸러냅니다', '재시도 방식은 연결마다 설정합니다', '들어오는 서명은 검증하고, 나가는 요청에는 서명을 붙입니다', '목적지가 불안정하면 잠시 멈춥니다', '실패한 전달은 다시 보낼 수 있습니다', '거부된 요청도 기록합니다'])
-			expect(screen.getByText(title)).toBeOnTheScreen();
-		expect(screen.getByText('프로젝트 하나로 시작합니다')).toBeOnTheScreen();
-		expect(screen.getByText('구글 계정으로 로그인하면 바로 시작할 수 있습니다. 카드 등록은 필요 없습니다.')).toBeOnTheScreen();
-		// 웹의 프로젝트 이름 폼은 없다
-		expect(screen.queryByText('만들고 시작하기')).toBeNull();
+		// 로그인 화면에는 요금 링크가 없다
+		expect(screen.queryByRole('link')).toBeNull();
+		jest.useRealTimers();
 	});
 
-	it('요금 보기를 누르면 요금 화면, 로그인 전에도 열린다', async () => {
-		const result = await renderApp();
-		await fireEvent.press(await screen.findByRole('link', { name: '요금 보기' }));
-		await waitFor(() => expect(result.getPathname()).toBe('/pricing'));
-		expect(await screen.findByTestId('plan-Starter')).toBeOnTheScreen();
-		expect(headerTitles()).toContain('요금');
+	it('로그인 상태로 켰다가 로그아웃하면 소개 없이 바로 로그인 화면', async () => {
+		await setupDeliveries();
+		await renderApp();
+		await screen.findByLabelText('프로젝트 선택');
+		await act(() => signOut());
+		expect(screen.queryByText(title)).toBeNull();
+		expect(await screen.findByRole('button', { name: '개발용 로그인' })).toBeOnTheScreen();
 	});
 });
 
