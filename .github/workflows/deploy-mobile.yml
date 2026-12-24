@@ -1,0 +1,94 @@
+# 모바일 앱(apps/mobile) EAS 빌드 → (선택) Play 내부 테스트 트랙 제출. Actions 화면에서 손으로만 실행한다(ADR 0009).
+# push마다 돌리지 않는 이유: EAS 빌드 횟수 제한과 스토어 심사. 실행한 커밋의 ci(check)가 통과해야 빌드한다.
+# 앱 환경 변수(EXPO_PUBLIC_*)는 비밀이 아니라 apps/mobile/eas.json 프로필 env에 있다.
+# 필요한 저장소 secrets:
+#   EXPO_TOKEN                   Expo 계정 > Access tokens에서 만든 토큰
+#   GOOGLE_SERVICE_ACCOUNT_JSON  Play Console API 권한을 준 서비스 계정 키(JSON 원문). 제출할 때만 쓴다
+# 처음 한 번 사용자가 할 일:
+#   1. apps/mobile에서 eas init으로 app.json에 projectId·owner를 넣고 커밋한다(없으면 비대화형 빌드가 실패한다)
+#   2. production 빌드 한 번(submit 끔) → 받은 AAB를 Play Console에 손으로 첫 업로드한다(첫 업로드 전에는 API 제출이 거부된다)
+#   3. EAS가 만든 서명 키의 SHA-1(eas credentials)을 Google Cloud의 Android OAuth client에 등록한다(구글 로그인)
+name: deploy-mobile
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 빌드 프로필(preview는 설치용 APK, production은 스토어용 AAB)
+        type: choice
+        options: [preview, production]
+        default: preview
+      submit:
+        description: Play 내부 테스트 트랙에 초안으로 제출(production일 때만)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  checks: read
+
+# 빌드는 EAS 횟수를 쓰므로 앞 실행을 취소하지 않고 줄 세운다
+concurrency:
+  group: deploy-mobile
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      # 실행한 커밋의 ci(job 이름 check)가 끝나길 기다린다. 성공이면 계속, 실패·취소면 빌드하지 않는다. 아직 안 떴으면(null) 계속 기다린다
+      - name: ci 통과 대기
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 1 80); do
+            STATUS=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=check" --jq '.check_runs[0] | "\(.status) \(.conclusion)"')
+            case "$STATUS" in
+              "completed success") echo "ci 통과"; exit 0 ;;
+              completed*) echo "ci 결과가 success가 아니다: $STATUS"; exit 1 ;;
+              *) echo "ci 대기 중: $STATUS"; sleep 15 ;;
+            esac
+          done
+          echo "ci 대기 시간 초과(20분)"; exit 1
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # 빌드는 EAS 클라우드에서 돌고, 서명 키도 EAS가 보관한다. 끝날 때까지 기다리고 빌드 ID를 다음 단계로 넘긴다
+      - name: EAS 빌드
+        id: build
+        working-directory: apps/mobile
+        env:
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          BUILD_ID=$(eas build --platform android --profile "$PROFILE" --non-interactive --json | jq -r '.[0].id')
+          echo "빌드 ID: $BUILD_ID"
+          echo "id=$BUILD_ID" >> "$GITHUB_OUTPUT"
+
+      # 방금 만든 빌드를 ID로 제출한다(--latest는 다른 곳의 preview APK를 집을 수 있다)
+      # 키는 이 단계 env로만 넘기고 eas.json의 serviceAccountKeyPath에 잠깐 쓴 뒤 지운다(파일 이름은 .gitignore에 있다)
+      - name: Play 제출
+        if: inputs.submit && inputs.profile == 'production'
+        working-directory: apps/mobile
+        env:
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          BUILD_ID: ${{ steps.build.outputs.id }}
+        run: |
+          if [ -z "$GOOGLE_SERVICE_ACCOUNT_JSON" ]; then echo "secrets.GOOGLE_SERVICE_ACCOUNT_JSON이 비어 있다"; exit 1; fi
+          printf '%s' "$GOOGLE_SERVICE_ACCOUNT_JSON" > google-service-account.json
+          trap 'rm -f google-service-account.json' EXIT
+          eas submit --platform android --profile production --id "$BUILD_ID" --non-interactive

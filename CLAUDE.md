@@ -2,7 +2,7 @@
 
 웹훅 수신 게이트웨이. pnpm + Turborepo 모노레포. `apps/backend`(NestJS), `apps/frontend`(React), `apps/mobile`(Expo, Android — 테스트는 jest-expo, ADR 0009),
 `packages/{eslint-config,typescript-config}`, `infra/`(Terraform: `bootstrap`은 로컬에서 한 번, `frontend`는 GitHub Actions가 plan/apply),
-`.github/workflows/`(`ci.yml`·`terraform.yml`·`deploy-frontend.yml`).
+`.github/workflows/`(`ci.yml`·`terraform.yml`·`deploy-frontend.yml`·`deploy-mobile.yml`).
 
 ## 문서
 

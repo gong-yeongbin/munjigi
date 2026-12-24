@@ -88,7 +88,7 @@ munjigi/
 │   └── frontend/                    # S3·CloudFront·DNS
 │       └── functions/               # CloudFront 함수 (SPA rewrite, /api 접두사 제거)
 ├── .github/
-│   ├── workflows/                   # ci, terraform, deploy-backend, deploy-frontend
+│   ├── workflows/                   # ci, terraform, deploy-backend, deploy-frontend, deploy-mobile
 │   └── scripts/                     # 워크플로 공용 스크립트
 ├── docs/adr/                        # 결정 기록
 ├── docker-compose.yml               # 로컬 postgres·valkey
