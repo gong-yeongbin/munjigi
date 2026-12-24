@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { signOut } from '@/features/auth/session';
 
 const MENU = [
@@ -11,7 +11,10 @@ const MENU = [
 	['요금 안내', '/pricing'],
 ] as const;
 
-// 더보기. 소스·목적지·프로젝트 설정·사용량·내 정보·요금 안내와 로그아웃
+// 웹 개인정보처리방침. 스토어(Play)가 앱 안에서도 볼 수 있기를 요구해 브라우저로 연다
+const PRIVACY_URL = 'https://www.munjigi.dev/privacy';
+
+// 더보기. 소스·목적지·프로젝트 설정·사용량·내 정보·요금 안내, 개인정보처리방침과 로그아웃
 export default function More() {
 	return (
 		<View style={styles.container}>
@@ -21,6 +24,9 @@ export default function More() {
 					<Text style={styles.menu}>{label}</Text>
 				</Pressable>
 			))}
+			<Pressable accessibilityRole="link" style={styles.item} onPress={() => void Linking.openURL(PRIVACY_URL)}>
+				<Text style={styles.menu}>개인정보처리방침</Text>
+			</Pressable>
 			<Pressable accessibilityRole="button" style={styles.item} onPress={() => void signOut()}>
 				<Text style={styles.danger}>로그아웃</Text>
 			</Pressable>

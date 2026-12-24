@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { http, HttpResponse } from 'msw';
-import { Alert, type AlertButton, Share } from 'react-native';
+import { Alert, type AlertButton, Linking, Share } from 'react-native';
 import { deleteProject, getSigningSecret, rotateSigningSecret, updateProject } from '@/features/projects/api';
 import { getUsage } from '@/features/account/usage-api';
 import { getMe } from '@/features/account/api';
@@ -85,6 +85,17 @@ describe('더보기 메뉴', () => {
 			await waitFor(() => expect(result.getPathname()).toBe(path));
 			expect(headerTitles()).toContain(title);
 		}
+	});
+
+	it('개인정보처리방침은 로그아웃 위에 있고, 누르면 웹 페이지를 브라우저로 연다', async () => {
+		const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+		await renderApp('/more');
+		const link = await screen.findByRole('link', { name: '개인정보처리방침' });
+		const all = screen.getAllByRole(/button|link/);
+		expect(all.indexOf(link)).toBeLessThan(all.indexOf(button('로그아웃')));
+		await fireEvent.press(link);
+		expect(open).toHaveBeenCalledWith('https://www.munjigi.dev/privacy');
+		open.mockRestore();
 	});
 });
 
