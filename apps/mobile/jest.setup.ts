@@ -3,8 +3,9 @@ import { queryClient } from './src/api/query-client';
 import { server, API } from './test/server';
 
 process.env.EXPO_PUBLIC_API_URL = API;
-// 실패 응답 테스트가 재시도(기본 3번, 백오프)를 기다리지 않게
-queryClient.setDefaultOptions({ queries: { retry: false } });
+// 실패 응답 테스트가 재시도(기본 3번, 백오프)를 기다리지 않게.
+// 화면에서 내려간 쿼리와 끝난 mutation은 gcTime(기본 5분) 타이머를 걸어 jest가 끝나지 못한다. Infinity면 타이머를 걸지 않는다(테스트는 5분 안에 끝나고 로그아웃이 캐시를 비운다)
+queryClient.setDefaultOptions({ queries: { retry: false, gcTime: Infinity }, mutations: { gcTime: Infinity } });
 // Query의 변경 알림은 기본이 setTimeout(0)이다. renderRouter가 켠 가짜 타이머에 걸리면 알림이 사라져 화면이 안 바뀐다.
 // 가짜 타이머가 건드리지 않는 Promise로 알린다
 notifyManager.setScheduler((callback) => void Promise.resolve().then(callback));
