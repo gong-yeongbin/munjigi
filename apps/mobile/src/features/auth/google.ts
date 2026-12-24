@@ -1,4 +1,5 @@
 // 네이티브 구글 로그인. 웹 client ID를 넣어 토큰 audience가 웹과 같다(ADR 0009, 백엔드 그대로).
+// iOS는 GoogleService-Info.plist가 없어 iOS client ID도 넘긴다(ADR 0012). Android는 이 값을 쓰지 않는다.
 // 모듈은 client ID가 있을 때만 불러온다. Expo Go에는 이 네이티브 모듈이 없어서 미리 불러오면 앱이 죽는다
 export class GoogleSignInError extends Error {}
 
@@ -11,7 +12,7 @@ function load(): Google {
 	// 지연 로드. 동적 import()는 jest(vm 모듈 플래그 없음)에서 돌지 않아 require로 둔다
 	// eslint-disable-next-line @typescript-eslint/no-require-imports
 	const google = require('@react-native-google-signin/google-signin') as Google;
-	google.GoogleSignin.configure({ webClientId: webClientId() });
+	google.GoogleSignin.configure({ webClientId: webClientId(), iosClientId: process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID });
 	return google;
 }
 

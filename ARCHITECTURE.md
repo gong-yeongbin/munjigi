@@ -9,7 +9,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 | 백엔드 API | 관리 API, 인그레스(`POST /in/:sourceSlug`), `/health`, Swagger(`/docs`). 진입점 `src/main.ts`(`AppModule`)         | `PORT`, 기본 3001 | `apps/backend`  |
 | 전달 워커  | 전달 큐를 읽어 목적지로 보내고 보존 배치를 돌린다. HTTP 서버 없음. 진입점 `src/main.consumer.ts`(`ConsumerModule`) | 없음              | `apps/backend`  |
 | 프론트엔드 | 랜딩과 대시보드(SPA)                                                                                               | 개발 서버 3000    | `apps/frontend` |
-| 모바일 앱  | 대시보드·요금 안내를 담는 Android 앱(Expo, ADR 0009·0010·0011). 결제·플랜 변경은 없다                               | Metro 8081        | `apps/mobile`   |
+| 모바일 앱  | 대시보드·요금 안내를 담는 Android·iOS 앱(Expo, ADR 0009~0012). 결제·플랜 변경은 없다                                | Metro 8081        | `apps/mobile`   |
 
 앱 간 통신
 
@@ -19,7 +19,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 
 배포 단위
 
-- 모듈형 모놀리식. 백엔드 이미지 하나(`apps/backend/Dockerfile`)를 API 와 전달 워커 두 진입점으로 띄운다. 프론트엔드는 정적 파일로 배포한다. 모바일 앱은 EAS 클라우드에서 빌드해 Play 에 낸다(`deploy-mobile.yml`, 손으로 실행).
+- 모듈형 모놀리식. 백엔드 이미지 하나(`apps/backend/Dockerfile`)를 API 와 전달 워커 두 진입점으로 띄운다. 프론트엔드는 정적 파일로 배포한다. 모바일 앱은 EAS 클라우드에서 빌드해 Android 는 Play, iOS 는 TestFlight 에 낸다(`deploy-mobile.yml`, 손으로 실행).
 
 데이터 저장소
 
@@ -30,7 +30,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 
 - 백엔드: `DATABASE_URL`, `REDIS_URL`, `PORT`, `NODE_ENV`, `LOG_LEVEL`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `APP_URL`, `ENCRYPTION_KEY`, `ALLOW_PRIVATE_DESTINATIONS`, `SEED_EMAIL`(시드 전용). 예시는 `apps/backend/.env.example`.
 - 프론트엔드: `VITE_INGRESS_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_DEV_TOKEN`(개발용 로그인), `VITE_API_TARGET`(개발 서버 프록시 대상). 예시는 `apps/frontend/.env.example`.
-- 모바일 앱: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`(백엔드 `GOOGLE_CLIENT_ID` 와 같은 웹 client), `EXPO_PUBLIC_DEV_TOKEN`(개발용 로그인). 로컬 예시는 `apps/mobile/.env.example`, EAS 빌드 값은 `apps/mobile/eas.json` 프로필 `env`.
+- 모바일 앱: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`(백엔드 `GOOGLE_CLIENT_ID` 와 같은 웹 client), `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`(iOS 전용, `app.config.ts` 가 URL scheme 으로도 쓴다), `EXPO_PUBLIC_DEV_TOKEN`(개발용 로그인). 로컬 예시는 `apps/mobile/.env.example`, EAS 빌드 값은 `apps/mobile/eas.json` 프로필 `env`.
 - 새 환경변수는 해당 앱의 `.env.example` 과 루트 `turbo.json` 의 `globalEnv` 에 같이 넣는다.
 
 ## 2. 디렉터리 구조
@@ -76,7 +76,7 @@ munjigi/
 │   │   │   │   └── <화면>/          # 화면 하나 (예: sources). 전용 컴포넌트·테스트 포함
 │   │   │   └── test/                # Vitest 셋업, MSW 핸들러, renderApp
 │   │   └── .env.example
-│   └── mobile/                      # Expo(React Native) Android 앱
+│   └── mobile/                      # Expo(React Native) Android·iOS 앱
 │       ├── src/
 │       │   ├── app/                 # expo-router 라우트만 (_layout.tsx 가 QueryClient 제공)
 │       │   ├── features/
@@ -87,7 +87,8 @@ munjigi/
 │       │       └── lib/             # 시각 계산 같은 순수 함수
 │       ├── __tests__/               # jest-expo 테스트 (src/app 밖이라 라우트로 안 잡힌다)
 │       ├── test/                    # 테스트 도우미 (MSW 서버, renderApp)
-│       └── app.json                 # Expo 설정 (패키지 dev.munjigi.app)
+│       ├── app.json                 # Expo 설정 (패키지·번들 ID dev.munjigi.app)
+│       └── app.config.ts            # app.json 에 iOS 구글 로그인 URL scheme 을 더한다
 ├── packages/
 │   ├── eslint-config/               # 공유 ESLint 설정 (base·nestjs·react·react-native·prettier)
 │   └── typescript-config/           # 공유 tsconfig (base·nestjs·expo)

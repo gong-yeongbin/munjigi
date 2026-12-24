@@ -15,7 +15,14 @@ describe('구글 로그인 모듈', () => {
 	it('client ID가 있으면 쓸 수 있고, 웹 client ID로 configure한다', async () => {
 		expect(googleEnabled()).toBe(true);
 		expect(await googleIdToken()).toBe('google-id-token');
-		expect(GoogleSignin.configure).toHaveBeenCalledWith({ webClientId: 'web-client' });
+		expect(GoogleSignin.configure).toHaveBeenCalledWith({ webClientId: 'web-client', iosClientId: undefined });
+	});
+
+	it('iOS client ID가 있으면 같이 configure한다', async () => {
+		process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID = 'ios-client';
+		await googleIdToken();
+		expect(GoogleSignin.configure).toHaveBeenCalledWith({ webClientId: 'web-client', iosClientId: 'ios-client' });
+		delete process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID;
 	});
 
 	it('client ID가 없으면 쓸 수 없고 signOut도 모듈을 부르지 않는다', async () => {

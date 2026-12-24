@@ -38,9 +38,10 @@
   "scripts": {
     "start": "expo start",
     "android": "expo run:android",
+    "ios": "expo run:ios",
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "check-types": "tsc --noEmit",
-    "build": "expo export --platform android",
+    "build": "expo export --platform android --platform ios",
     "test": "jest --coverage"
   },
   "private": true

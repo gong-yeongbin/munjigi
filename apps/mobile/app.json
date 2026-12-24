@@ -8,6 +8,12 @@
     "icon": "./assets/images/icon.png",
     "scheme": "munjigi",
     "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "dev.munjigi.app",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
     "android": {
       "package": "dev.munjigi.app",
       "adaptiveIcon": {
