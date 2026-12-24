@@ -2,6 +2,7 @@
   "expo": {
     "name": "munjigi",
     "slug": "munjigi",
+    "owner": "kong",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -32,6 +33,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": false
+    },
+    "extra": {
+      "eas": {
+        "projectId": "b844ab9d-ae7d-4d3b-b663-3c9009612c8d"
+      }
     }
   }
 }
