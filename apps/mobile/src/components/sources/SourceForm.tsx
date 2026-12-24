@@ -31,13 +31,14 @@ export function toBody(name: string, verify: boolean, secret: string, d: Draft):
 type Props = { source?: Source; submitLabel: string; pending: boolean; onSubmit: (body: SourceBody) => void };
 
 // 소스 만들기·수정 폼. 서명 검증을 켜면 업체 서명 설정을 적는다. 키는 다시 조회할 수 없어 수정 때도 새로 넣는다
+// 허용 오차는 백엔드와 같은 1~3600초(0이면 모든 요청이 시각 범위 밖으로 거부된다)
 export function SourceForm({ source, submitLabel, pending, onSubmit }: Props) {
 	const [name, setName] = useState(source?.name ?? '');
 	const [verify, setVerify] = useState(Boolean(source?.signature_config));
 	const [secret, setSecret] = useState('');
 	const [draft, setDraft] = useState(() => draftOf(source?.signature_config));
 	const set = (patch: Partial<Draft>) => setDraft({ ...draft, ...patch });
-	const valid = name.trim() !== '' && (!verify || (secret.trim() !== '' && draft.header.trim() !== '' && /^\d+$/.test(draft.tolerance)));
+	const valid = name.trim() !== '' && (!verify || (secret.trim() !== '' && draft.header.trim() !== '' && /^\d+$/.test(draft.tolerance) && Number(draft.tolerance) >= 1 && Number(draft.tolerance) <= 3600));
 
 	return (
 		<View style={styles.form}>

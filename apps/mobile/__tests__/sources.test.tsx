@@ -194,6 +194,12 @@ describe('소스 상세', () => {
 		expect(button('저장')).toBeDisabled();
 		await fireEvent.changeText(screen.getByLabelText('서명 키'), ' key ');
 		expect(button('저장')).toBeEnabled();
+		for (const out of ['0', '3601']) {
+			await fireEvent.changeText(screen.getByLabelText('허용 오차(초)'), out);
+			expect(button('저장')).toBeDisabled();
+		}
+		await fireEvent.changeText(screen.getByLabelText('허용 오차(초)'), '3600');
+		expect(button('저장')).toBeEnabled();
 		await fireEvent.changeText(screen.getByLabelText('허용 오차(초)'), '1.5');
 		expect(button('저장')).toBeDisabled();
 		await fireEvent.changeText(screen.getByLabelText('허용 오차(초)'), '60');
