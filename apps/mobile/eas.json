@@ -10,7 +10,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.munjigi.dev"
+        "EXPO_PUBLIC_API_URL": "https://api.munjigi.dev",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "53855590962-scvofadt0be68ban63g8c99jrmu2krqs.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -19,7 +20,8 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://api.munjigi.dev"
+        "EXPO_PUBLIC_API_URL": "https://api.munjigi.dev",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "53855590962-scvofadt0be68ban63g8c99jrmu2krqs.apps.googleusercontent.com"
       }
     }
   },
