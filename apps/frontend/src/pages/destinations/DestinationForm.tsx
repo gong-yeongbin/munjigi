@@ -8,7 +8,8 @@ const toRows = (headers: Record<string, string> | undefined) => Object.entries(h
 
 type Props = { destination?: Destination; idPrefix: string; submitLabel: string; pending: boolean; onSubmit: (body: DestinationBody) => void; footer?: ReactNode };
 
-// 목적지 만들기·수정 폼. 헤더 값은 응답에서 가려져 오므로(***) 수정 때는 바꿀 것만 다시 넣는다
+// 목적지 만들기·수정 폼. 헤더 값은 응답에서 가려져 오므로(****) 수정 때 헤더를 바꾸지 않으면 headers를 빼고 보내 저장된 값을 지킨다.
+// 바꿨으면 목록 전체를 보내므로(백엔드는 headers를 통째로 바꾼다) 가려진 값이 남아 있으면 저장을 막는다
 export function DestinationForm({ destination, idPrefix, submitLabel, pending, onSubmit, footer }: Props) {
 	const [name, setName] = useState(destination?.name ?? '');
 	const [url, setUrl] = useState(destination?.url ?? '');
@@ -16,7 +17,10 @@ export function DestinationForm({ destination, idPrefix, submitLabel, pending, o
 	const [timeout, setTimeoutSec] = useState((destination?.timeout_ms ?? 10000) / 1000);
 	const [concurrency, setConcurrency] = useState(destination?.concurrency ?? 5);
 	const id = (field: string) => `${idPrefix}-${field}`;
-	const valid = name.trim() !== '' && /^https?:\/\/.+/.test(url.trim()) && headers.every((h) => h.name.trim() === '' || h.value.trim() !== '');
+	// 처음 줄과 순서·이름·값까지 같으면 안 바꾼 것(바꿨다 되돌린 것 포함)
+	const sendHeaders = !destination || JSON.stringify(headers) !== JSON.stringify(toRows(destination.headers));
+	const masked = sendHeaders && headers.some((h) => h.name.trim() !== '' && h.value.trim().endsWith('****'));
+	const valid = name.trim() !== '' && /^https?:\/\/.+/.test(url.trim()) && headers.every((h) => h.name.trim() === '' || h.value.trim() !== '') && !masked;
 	const setHeader = (i: number, patch: Partial<Header>) => setHeaders(headers.map((h, j) => (i === j ? { ...h, ...patch } : h)));
 
 	return (
@@ -24,8 +28,12 @@ export function DestinationForm({ destination, idPrefix, submitLabel, pending, o
 			className="space-y-4"
 			onSubmit={(e) => {
 				e.preventDefault();
-				const picked = headers.filter((h) => h.name.trim() !== '');
-				onSubmit({ name: name.trim(), url: url.trim(), headers: picked.length ? Object.fromEntries(picked.map((h) => [h.name.trim(), h.value.trim()])) : null, timeout_ms: timeout * 1000, concurrency });
+				const body: DestinationBody = { name: name.trim(), url: url.trim(), timeout_ms: timeout * 1000, concurrency };
+				if (sendHeaders) {
+					const picked = headers.filter((h) => h.name.trim() !== '');
+					body.headers = picked.length ? Object.fromEntries(picked.map((h) => [h.name.trim(), h.value.trim()])) : null;
+				}
+				onSubmit(body);
 			}}
 		>
 			<div>
@@ -61,6 +69,7 @@ export function DestinationForm({ destination, idPrefix, submitLabel, pending, o
 						</Button>
 					)}
 				</div>
+				{masked && <p className="mt-2 text-xs text-destructive">가려진 값(****)은 다시 넣어야 저장됩니다.</p>}
 			</div>
 
 			<div className="grid grid-cols-2 gap-3">

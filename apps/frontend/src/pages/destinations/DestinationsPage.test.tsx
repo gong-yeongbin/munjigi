@@ -107,4 +107,61 @@ describe('DestinationsPage', () => {
 		renderApp('/app/destinations');
 		expect(await screen.findByText(/목적지가 없습니다/)).toBeDefined();
 	});
+
+	describe('가려진 헤더 값(****) 지키기', () => {
+		const setup = () => {
+			const patched: unknown[] = [];
+			server.use(
+				http.get('/api/projects/10/destinations', () => HttpResponse.json({ data: [{ ...DESTINATIONS[0], headers: { Authorization: 'Bearer ****', 'X-Team': 'ops' } }], next_cursor: null })),
+				http.patch('/api/projects/10/destinations/3', async ({ request }) => {
+					patched.push(await request.json());
+					return HttpResponse.json(DESTINATIONS[0]);
+				})
+			);
+			renderApp('/app/destinations?id=3');
+			return patched;
+		};
+
+		it('헤더를 안 바꾸면 headers를 빼고 보내 저장된 값을 덮어쓰지 않는다', async () => {
+			const patched = setup();
+			const u = user();
+			const sheet = await screen.findByRole('dialog');
+			expect(within(sheet).getByLabelText('헤더 값 1').getAttribute('value')).toBe('Bearer ****');
+			await u.clear(within(sheet).getByLabelText('타임아웃(초)'));
+			await u.type(within(sheet).getByLabelText('타임아웃(초)'), '20');
+			expect(within(sheet).queryByText('가려진 값(****)은 다시 넣어야 저장됩니다.')).toBeNull();
+			await u.click(within(sheet).getByRole('button', { name: '저장' }));
+			await waitFor(() => expect(patched).toHaveLength(1));
+			expect(patched[0]).toEqual({ name: '고객 서버', url: 'https://api.shop.example/hooks', timeout_ms: 20000, concurrency: 2 });
+		});
+
+		it('헤더를 바꿨는데 가려진 값이 남아 있으면 저장을 막고, 다시 넣으면 전체를 보낸다', async () => {
+			const patched = setup();
+			const u = user();
+			const sheet = await screen.findByRole('dialog');
+			await u.clear(within(sheet).getByLabelText('헤더 값 2'));
+			await u.type(within(sheet).getByLabelText('헤더 값 2'), 'billing');
+			expect(within(sheet).getByText('가려진 값(****)은 다시 넣어야 저장됩니다.')).toBeDefined();
+			expect(within(sheet).getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(true);
+
+			await u.clear(within(sheet).getByLabelText('헤더 값 1'));
+			await u.type(within(sheet).getByLabelText('헤더 값 1'), 'Bearer new');
+			expect(within(sheet).queryByText('가려진 값(****)은 다시 넣어야 저장됩니다.')).toBeNull();
+			await u.click(within(sheet).getByRole('button', { name: '저장' }));
+			await waitFor(() => expect(patched).toHaveLength(1));
+			expect((patched[0] as { headers: unknown }).headers).toEqual({ Authorization: 'Bearer new', 'X-Team': 'billing' });
+		});
+
+		it('바꿨다가 처음 값으로 되돌리면 안 바꾼 것으로 본다', async () => {
+			const patched = setup();
+			const u = user();
+			const sheet = await screen.findByRole('dialog');
+			await u.clear(within(sheet).getByLabelText('헤더 값 2'));
+			await u.type(within(sheet).getByLabelText('헤더 값 2'), 'ops');
+			expect(within(sheet).getByRole('button', { name: '저장' }).hasAttribute('disabled')).toBe(false);
+			await u.click(within(sheet).getByRole('button', { name: '저장' }));
+			await waitFor(() => expect(patched).toHaveLength(1));
+			expect(patched[0]).not.toHaveProperty('headers');
+		});
+	});
 });
