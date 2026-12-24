@@ -8,9 +8,10 @@ const MENU = [
 	['프로젝트 설정', '/settings'],
 	['사용량', '/usage'],
 	['내 정보', '/me'],
+	['요금 안내', '/pricing'],
 ] as const;
 
-// 더보기. 소스·목적지·프로젝트 설정·사용량·내 정보와 로그아웃. 요금 안내는 3-7에서 더한다
+// 더보기. 소스·목적지·프로젝트 설정·사용량·내 정보·요금 안내와 로그아웃
 export default function More() {
 	return (
 		<View style={styles.container}>

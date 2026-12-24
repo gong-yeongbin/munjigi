@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router } from 'expo-router';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { errorMessage } from '@/api/client';
 import { getUsage, type Usage } from '@/api/usage';
 import { PLAN_LABEL } from '@/components/plan';
@@ -36,6 +37,9 @@ export default function UsageScreen() {
 							<View style={[styles.bar, u.used > u.included && styles.over, { width: `${Math.min(u.used / u.included, 1) * 100}%` }]} />
 						</View>
 						<Text style={styles.muted}>{note(u)}</Text>
+						<Pressable accessibilityRole="link" onPress={() => router.push('/pricing')}>
+							<Text style={styles.link}>요금</Text>
+						</Pressable>
 					</View>
 					<View style={styles.box}>
 						<Text style={styles.strong}>프로젝트별</Text>
@@ -65,5 +69,6 @@ const styles = StyleSheet.create({
 	line: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 },
 	muted: { color: '#666' },
 	note: { color: '#666', fontSize: 12 },
+	link: { color: '#208AEF' },
 	error: { color: '#d33' },
 });

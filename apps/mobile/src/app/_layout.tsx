@@ -30,6 +30,8 @@ export default function RootLayout() {
 				<Stack.Protected guard={!signedIn}>
 					<Stack.Screen name="login" />
 				</Stack.Protected>
+				{/* 요금은 로그인 전후 모두에서 연다 */}
+				<Stack.Screen name="pricing" options={{ headerShown: true, title: '요금', headerBackTitle: '뒤로' }} />
 			</Stack>
 		</QueryClientProvider>
 	);

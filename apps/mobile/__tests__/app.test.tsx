@@ -109,7 +109,8 @@ describe('로그인 화면', () => {
 		await fireEvent.press(await screen.findByText('Google로 계속'));
 		await waitFor(() => expect(GoogleSignin.signIn).toHaveBeenCalled());
 		expect(screen.getByText('Google로 계속')).toBeOnTheScreen();
-		expect(screen.queryByText(/실패/)).toBeNull();
+		// 랜딩 기능 문구에도 '실패'가 있어 오류 문구 두 가지를 콕 집어 본다
+		for (const message of ['구글 로그인에 실패했습니다.', '요청에 실패했습니다.']) expect(screen.queryByText(message)).toBeNull();
 		expect(await getToken()).toBeNull();
 	});
 

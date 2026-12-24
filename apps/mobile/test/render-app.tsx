@@ -22,6 +22,7 @@ import UsageScreen from '@/app/(app)/usage';
 import DeliveryScreen from '@/app/(app)/deliveries/[id]';
 import EventScreen from '@/app/(app)/events/[id]';
 import Login from '@/app/login';
+import Pricing from '@/app/pricing';
 
 // renderRouter는 가짜 타이머를 켠다. MSW 응답·SecureStore 대기가 멈추지 않게 진짜 타이머로 되돌린다
 export async function renderRoutes(routes: Record<string, ComponentType>, initialUrl = '/') {
@@ -38,6 +39,7 @@ export const renderApp = (initialUrl = '/') =>
 		{
 			_layout: RootLayout,
 			login: Login,
+			pricing: Pricing,
 			'(app)/_layout': AppLayout,
 			'(app)/(tabs)/_layout': TabsLayout,
 			'(app)/(tabs)/index': Events,
