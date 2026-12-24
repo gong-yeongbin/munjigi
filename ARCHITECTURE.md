@@ -160,7 +160,37 @@ controller → service → ports ← adapters → infra
 - 스타일: Tailwind CSS. 색·글꼴 토큰은 `src/index.css` 의 CSS 변수 한 곳.
 - 테스트: Vitest + Testing Library, API 는 MSW(`src/test/`).
 
-## 6. 새 기능 추가
+## 6. 모바일 앱
+
+기능별 구조(ADR 0011). 클린 아키텍처처럼 UseCase·Repository 계층을 두지 않는다. 비즈니스 규칙은 백엔드에 있고 서버 상태 캐시는 TanStack Query 가 맡는다.
+
+| 위치                  | 담는 것                                                              | import 해도 되는 것                        |
+| --------------------- | -------------------------------------------------------------------- | ------------------------------------------ |
+| `src/app/`            | expo-router 라우트 파일. 화면을 짜고 로그인 가드(`_layout.tsx`)를 둔다 | `features/`, `shared/`, 외부 라이브러리    |
+| `src/features/<기능>/` | API 함수·타입(`api.ts`), 컴포넌트, React Query 훅, 표시용 순수 함수 | 다른 `features/`, `shared/`, 외부 라이브러리 |
+| `src/shared/`         | 특정 기능을 모르는 코드. `api/`(axios·QueryClient·토큰), `ui/`, `lib/` | 다른 `shared/`, 외부 라이브러리            |
+
+- `shared` 가 `features`·`app` 을, `features` 가 `app` 을 import 하면 `apps/mobile/eslint.config.mjs` 가 막는다. 걸리면 코드를 옮긴다.
+- 기능끼리는 서로의 API 함수·훅·컴포넌트를 직접 import 한다(예: connections 가 sources 의 `useSources` 를 쓴다).
+- 여러 기능이 쓰게 된 코드는 특정 기능을 모르게 바꿀 수 있으면 `shared/` 로 올린다. 기능을 아는 채로 여러 곳에서 쓰면 그 기능에 둔다(예: 소스 필터를 아는 `events/FilterSheet`).
+- 경로 별칭은 `@/*` 하나다(`src/*`). 같은 폴더 안은 `./` 로 import 한다.
+
+의존 방향
+
+```
+app → features → shared
+         ↺ (기능끼리)
+```
+
+그 밖의 규칙
+
+- API 호출: `shared/api/client.ts` 의 axios 인스턴스가 `EXPO_PUBLIC_API_URL` 을 직접 부르고 토큰을 붙인다. 응답 필드 이름은 백엔드 그대로(snake_case), 매퍼 없음.
+- 인증: 토큰과 고른 프로젝트 ID 는 `expo-secure-store`(`shared/api/token.ts`). 로그인 상태는 `features/auth/session.ts` 의 모듈 저장소이고, 로그아웃과 401 은 같은 `signOut` 으로 캐시를 비우고 토큰·프로젝트 ID 를 지워 로그인 화면으로 보낸다(`Stack.Protected`).
+- 상태: 서버 상태는 TanStack Query(`shared/api/query-client.ts` 하나). 고른 프로젝트는 `features/projects/project.tsx` 의 Context, 화면 사이 값은 라우트 파라미터. 전역 스토어를 두지 않는다.
+- 스타일: React Native `StyleSheet`.
+- 테스트: jest-expo + Testing Library(`__tests__/`), API 는 MSW(`test/server.ts`), 화면은 `test/render-app.tsx` 로 라우터째 렌더한다.
+
+## 7. 새 기능 추가
 
 백엔드
 
