@@ -9,16 +9,17 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 | 백엔드 API | 관리 API, 인그레스(`POST /in/:sourceSlug`), `/health`, Swagger(`/docs`). 진입점 `src/main.ts`(`AppModule`)         | `PORT`, 기본 3001 | `apps/backend`  |
 | 전달 워커  | 전달 큐를 읽어 목적지로 보내고 보존 배치를 돌린다. HTTP 서버 없음. 진입점 `src/main.consumer.ts`(`ConsumerModule`) | 없음              | `apps/backend`  |
 | 프론트엔드 | 랜딩과 대시보드(SPA)                                                                                               | 개발 서버 3000    | `apps/frontend` |
-| 모바일 앱  | 대시보드·랜딩·요금 안내를 담는 Android 앱(Expo, ADR 0009). 지금은 빈 첫 화면만 있다                                 | Metro 8081        | `apps/mobile`   |
+| 모바일 앱  | 대시보드·랜딩·요금 안내를 담는 Android 앱(Expo, ADR 0009). 결제·플랜 변경은 없다                                    | Metro 8081        | `apps/mobile`   |
 
 앱 간 통신
 
 - 프론트엔드는 axios 로 같은 도메인의 `/api` 를 부른다. 개발 서버에서는 Vite 프록시가 `/api` 를 떼어 `VITE_API_TARGET`(없으면 `http://localhost:3001`)으로 넘긴다. 배포 환경에서는 CloudFront 함수 `infra/frontend/functions/api-strip-prefix.js` 가 같은 일을 한다.
+- 모바일 앱은 `/api` 를 거치지 않고 API 호스트를 직접 부른다(`EXPO_PUBLIC_API_URL`, 운영 `https://api.munjigi.dev`). 네이티브 앱이라 CORS 가 필요 없다.
 - API 와 전달 워커는 직접 통신하지 않는다. API(인그레스·재시도·재전송)가 Valkey 스트림에 넣고 워커가 읽는다.
 
 배포 단위
 
-- 모듈형 모놀리식. 백엔드 이미지 하나(`apps/backend/Dockerfile`)를 API 와 전달 워커 두 진입점으로 띄운다. 프론트엔드는 정적 파일로 배포한다.
+- 모듈형 모놀리식. 백엔드 이미지 하나(`apps/backend/Dockerfile`)를 API 와 전달 워커 두 진입점으로 띄운다. 프론트엔드는 정적 파일로 배포한다. 모바일 앱은 EAS 클라우드에서 빌드해 Play 에 낸다(`deploy-mobile.yml`, 손으로 실행).
 
 데이터 저장소
 
@@ -29,6 +30,7 @@ munjigi 의 구조와 규칙. 선택 이유는 [`docs/adr/`](docs/adr/) 에 있�
 
 - 백엔드: `DATABASE_URL`, `REDIS_URL`, `PORT`, `NODE_ENV`, `LOG_LEVEL`, `JWT_SECRET`, `GOOGLE_CLIENT_ID`, `APP_URL`, `ENCRYPTION_KEY`, `ALLOW_PRIVATE_DESTINATIONS`, `SEED_EMAIL`(시드 전용). 예시는 `apps/backend/.env.example`.
 - 프론트엔드: `VITE_INGRESS_URL`, `VITE_GOOGLE_CLIENT_ID`, `VITE_DEV_TOKEN`(개발용 로그인), `VITE_API_TARGET`(개발 서버 프록시 대상). 예시는 `apps/frontend/.env.example`.
+- 모바일 앱: `EXPO_PUBLIC_API_URL`, `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`(백엔드 `GOOGLE_CLIENT_ID` 와 같은 웹 client), `EXPO_PUBLIC_DEV_TOKEN`(개발용 로그인). 로컬 예시는 `apps/mobile/.env.example`, EAS 빌드 값은 `apps/mobile/eas.json` 프로필 `env`.
 - 새 환경변수는 해당 앱의 `.env.example` 과 루트 `turbo.json` 의 `globalEnv` 에 같이 넣는다.
 
 ## 2. 디렉터리 구조
