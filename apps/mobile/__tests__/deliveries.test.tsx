@@ -159,6 +159,19 @@ describe('이벤트로 거르기', () => {
 		expect(params(calls[1])).toEqual({ limit: '20' });
 		expect(screen.queryByRole('button', { name: '이벤트 #101의 전달만 ×' })).toBeNull();
 	});
+
+	it('프로젝트를 바꾸면 이벤트 칩이 풀리고 새 프로젝트 전체 전달을 본다(이벤트 ID는 프로젝트마다 다르다)', async () => {
+		const calls = record('/projects/:id/deliveries', () => page([]));
+		const result = await renderApp('/deliveries?event_id=101');
+		expect(await screen.findByRole('button', { name: '이벤트 #101의 전달만 ×' })).toBeOnTheScreen();
+		await waitFor(() => expect(calls.map(params)).toEqual([{ limit: '20', event_id: '101' }]));
+		await fireEvent.press(screen.getByLabelText('프로젝트 선택'));
+		await fireEvent.press(screen.getByRole('button', { name: 'beta' }));
+		await waitFor(() => expect(calls.some((c) => c.projectId === '2')).toBe(true));
+		expect(calls.filter((c) => c.projectId === '2').map(params)).toEqual([{ limit: '20' }]);
+		expect(screen.queryByRole('button', { name: '이벤트 #101의 전달만 ×' })).toBeNull();
+		await waitFor(() => expect(result.getSearchParams().event_id ?? '').toBe(''));
+	});
 });
 
 describe('일괄 재시도', () => {
