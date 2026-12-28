@@ -31,6 +31,27 @@ describe('DeliveriesPage', () => {
 		expect(screen.getByText(pageOf(1))).toBeDefined();
 	});
 
+	it('보존 기간이 지난 전달은 구분선 아래에 상태·응답을 그대로 두고, 눌러도 상세가 열리지 않는다', async () => {
+		const [fresh, old] = DETAIL.deliveries;
+		server.use(http.get('/api/projects/10/deliveries', () => HttpResponse.json({ data: [{ ...fresh!, expired: false }, { ...old!, status: 'dead', last_status_code: 500, expired: true }], next_cursor: null, total: 2 })));
+		renderApp('/app/deliveries');
+		expect(await screen.findByRole('cell', { name: '보관 기간이 지난 전달 · 상세를 열 수 없습니다' })).toBeDefined();
+		const rows = bodyRows();
+		expect(within(rows[1]!).getByRole('cell', { name: '보관 기간이 지난 전달 · 상세를 열 수 없습니다' })).toBeDefined();
+		expect(within(rows[2]!).getByText('실패')).toBeDefined();
+		expect(within(rows[2]!).getByRole('cell', { name: '500' })).toBeDefined();
+		await user().click(within(rows[2]!).getByRole('cell', { name: '500' }));
+		expect(currentSearch().has('id')).toBe(false);
+		expect(screen.queryByRole('dialog')).toBeNull();
+	});
+
+	it('일괄 재시도 창은 보관 기간이 지난 전달이 빠진다고 알린다', async () => {
+		renderApp('/app/deliveries');
+		await screen.findByText('고객 서버');
+		await user().click(screen.getByRole('button', { name: '일괄 재시도' }));
+		expect(await screen.findByText(/보관 기간이 지난 전달은 빠집니다/)).toBeDefined();
+	});
+
 	it('상태와 목적지로 거른다', async () => {
 		renderApp('/app/deliveries');
 		await screen.findByText('고객 서버');

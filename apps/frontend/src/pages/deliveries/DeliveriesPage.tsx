@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { errorMessage } from '@/api/client';
-import { type BulkRetryStatus, bulkRetry, type DeliveryFilter, listDeliveries } from '@/api/deliveries';
+import { type BulkRetryStatus, bulkRetry, type DeliveryFilter, type DeliveryListItem, listDeliveries } from '@/api/deliveries';
 import { listDestinations } from '@/api/destinations';
-import type { Delivery, DeliveryStatus } from '@/api/events';
+import type { DeliveryStatus } from '@/api/events';
 import { useProject } from '@/auth/project';
+import { ExpiredDivider, firstExpiredIndex } from '@/components/ExpiredDivider';
 import { Pager, useCursorPages, usePageSize } from '@/components/Pager';
 import { STATUS_LABEL, StatusTag } from '@/components/StatusTag';
 import { Time } from '@/components/Time';
@@ -45,6 +46,7 @@ export function DeliveriesPage() {
 	// 총 건수는 1쪽 응답에만 있다. 앞 쪽을 그대로 보여 주는 동안(placeholder)의 값은 기억하지 않는다
 	pager.remember(page.isPlaceholderData ? undefined : page.data);
 	const rows = page.data?.data ?? [];
+	const firstExpired = firstExpiredIndex(rows);
 	const destinationName = (id: number | null) => (id === null ? '삭제된 목적지' : (destinations.data?.find((d) => d.id === id)?.name ?? `#${id}`));
 	const destinationItems = [{ value: null as number | null, label: '모든 목적지' }, ...(destinations.data?.map((d) => ({ value: d.id as number | null, label: d.name })) ?? [])];
 
@@ -117,21 +119,25 @@ export function DeliveriesPage() {
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{rows.map((row: Delivery) => (
-							<TableRow key={row.id} className="h-[42px] cursor-pointer" onClick={() => open(row.id)}>
-								<TableCell>
-									<Time iso={row.created_at} />
-								</TableCell>
-								<TableCell>{destinationName(row.destination_id)}</TableCell>
-								<TableCell className="text-muted-foreground">#{row.event_id}</TableCell>
-								<TableCell>
-									<StatusTag status={row.status} />
-								</TableCell>
-								<TableCell className="text-right">{row.attempt}</TableCell>
-								<TableCell className="truncate">{row.last_status_code ?? row.last_error ?? '-'}</TableCell>
-								<TableCell>{row.next_attempt_at ? <Time iso={row.next_attempt_at} /> : '-'}</TableCell>
-								<TableCell className="text-muted-foreground">{row.id}</TableCell>
-							</TableRow>
+						{rows.map((row: DeliveryListItem, i) => (
+							<Fragment key={row.id}>
+								{i === firstExpired && <ExpiredDivider colSpan={8}>보관 기간이 지난 전달 · 상세를 열 수 없습니다</ExpiredDivider>}
+								{/* 보존 기간이 지난 것은 시도 기록(응답 본문)을 볼 수 없어 상세를 열지 않는다 */}
+								<TableRow className={row.expired ? 'h-[42px] text-muted-foreground hover:bg-transparent' : 'h-[42px] cursor-pointer'} onClick={row.expired ? undefined : () => open(row.id)}>
+									<TableCell>
+										<Time iso={row.created_at} />
+									</TableCell>
+									<TableCell>{destinationName(row.destination_id)}</TableCell>
+									<TableCell className="text-muted-foreground">#{row.event_id}</TableCell>
+									<TableCell className={row.expired ? 'opacity-60' : undefined}>
+										<StatusTag status={row.status} />
+									</TableCell>
+									<TableCell className="text-right">{row.attempt}</TableCell>
+									<TableCell className="truncate">{row.last_status_code ?? row.last_error ?? '-'}</TableCell>
+									<TableCell>{row.next_attempt_at ? <Time iso={row.next_attempt_at} /> : '-'}</TableCell>
+									<TableCell className="text-muted-foreground">{row.id}</TableCell>
+								</TableRow>
+							</Fragment>
 						))}
 						{rows.length === 0 && (
 							<TableRow className="hover:bg-transparent">
@@ -222,7 +228,7 @@ function BulkRetryDialog({ open, onOpenChange, projectId, destinationItems }: { 
 						<span className="text-muted-foreground">~</span>
 						<Input type="datetime-local" aria-label="만든 시각 까지" value={before} onChange={(e) => setBefore(e.target.value)} />
 					</div>
-					<p className="text-sm text-muted-foreground">한 번에 최대 1,000건. 더 있으면 다시 누릅니다. 보류된 것은 보낸 만큼 사용량에 더해집니다.</p>
+					<p className="text-sm text-muted-foreground">한 번에 최대 1,000건. 더 있으면 다시 누릅니다. 보류된 것은 보낸 만큼 사용량에 더해집니다. 보관 기간이 지난 전달은 빠집니다.</p>
 					<DialogFooter>
 						<Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
 							취소

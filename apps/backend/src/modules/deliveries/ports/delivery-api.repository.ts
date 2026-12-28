@@ -13,13 +13,13 @@ export interface DeliveryApiRepository {
 	// list와 같은 필터로 그 project의 건수
 	count(projectId: number, filter: DeliveryFilter): Promise<number>;
 	find(projectId: number, id: bigint): Promise<DeliveryDetail | null>;
-	// 보류(held)된 것을 다시 보낼 때 본다. held가 아니거나 없으면 null.
+	// 보류(held)된 것을 다시 보낼 때 본다. held가 아니거나 없거나 expiredBefore보다 먼저 만든 것이면 null.
 	// paused는 연결이 아직 멈춰 있거나 project가 정지돼 있어 보내도 다시 보류된다는 뜻이다
-	findHeld(projectId: number, id: bigint): Promise<{ paused: boolean } | null>;
-	// project 주인. 보류분을 보낼 때 사용량을 세는 데 쓴다
+	findHeld(projectId: number, id: bigint, expiredBefore: Date): Promise<{ paused: boolean } | null>;
+	// project 주인. 보존 기간과 보류분을 보낼 때의 사용량을 정한다
 	findOwner(projectId: number): Promise<{ user_id: number; plan: Plan }>;
-	// pending으로 되돌린다. 처리 중(pending)이면 'pending'. 없거나 타 project면 'not_found'
-	markRetry(projectId: number, id: bigint): Promise<delivery | 'not_found' | 'pending'>;
+	// pending으로 되돌린다. 처리 중(pending)이면 'pending'. expiredBefore보다 먼저 만든 것이면 'expired'. 없거나 타 project면 'not_found'
+	markRetry(projectId: number, id: bigint, expiredBefore: Date): Promise<delivery | 'not_found' | 'pending' | 'expired'>;
 	// 조건에 맞는 것을 limit개까지 pending으로 되돌리고 그 id를 준다.
 	// held는 지금 보낼 수 있는 것만 고른다(연결이 멈춰 있지 않고 project가 정지돼 있지 않은 것)
 	markBulkRetry(projectId: number, filter: BulkRetryFilter, limit: number): Promise<bigint[]>;

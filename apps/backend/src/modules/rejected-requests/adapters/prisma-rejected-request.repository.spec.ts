@@ -13,6 +13,8 @@ describe('PrismaRejectedRequestRepository (통합)', () => {
 	const prisma = new PrismaService(config);
 	const cipher = new CipherService(config);
 	const rejections = new PrismaRejectedRequestRepository(prisma, cipher);
+	// 만료 기준. 이보다 먼저 받은 것이 없어 만료된 것이 없다
+	const NONE = new Date(0);
 	let userId: number;
 	let projectId: number;
 	let otherProjectId: number;
@@ -44,19 +46,28 @@ describe('PrismaRejectedRequestRepository (통합)', () => {
 	});
 
 	it('list — 그 project의 것만 id 내림차순, cursor보다 작은 것부터', async () => {
-		const all = await rejections.list(projectId, {}, null, 100);
+		const all = await rejections.list(projectId, {}, null, 100, NONE);
 		expect(all).toHaveLength(3);
 		expect(all.map((r) => r.id)).toEqual([...all.map((r) => r.id)].sort((x, y) => Number(y - x)));
 		expect(all[0]).toMatchObject({ project_id: projectId, headers: { 'x-signature': 'bad' }, size: 11 });
 
-		expect((await rejections.list(projectId, {}, all[0]!.id, 100)).map((r) => r.id)).toEqual(all.slice(1).map((r) => r.id));
-		expect(await rejections.list(projectId, {}, null, 2)).toHaveLength(2);
+		expect((await rejections.list(projectId, {}, all[0]!.id, 100, NONE)).map((r) => r.id)).toEqual(all.slice(1).map((r) => r.id));
+		expect(await rejections.list(projectId, {}, null, 2, NONE)).toHaveLength(2);
 	});
 
 	it('list — source_id·reason으로 거른다', async () => {
-		expect(await rejections.list(projectId, { source_id: sourceA }, null, 100)).toHaveLength(2);
-		expect(await rejections.list(projectId, { reason: 'signature_mismatch' }, null, 100)).toHaveLength(2);
-		expect((await rejections.list(projectId, { source_id: sourceA, reason: 'no_connection' }, null, 100)).map((r) => r.reason)).toEqual(['no_connection']);
+		expect(await rejections.list(projectId, { source_id: sourceA }, null, 100, NONE)).toHaveLength(2);
+		expect(await rejections.list(projectId, { reason: 'signature_mismatch' }, null, 100, NONE)).toHaveLength(2);
+		expect((await rejections.list(projectId, { source_id: sourceA, reason: 'no_connection' }, null, 100, NONE)).map((r) => r.reason)).toEqual(['no_connection']);
+	});
+
+	it('list — expiredBefore보다 먼저 받은 것은 헤더를 복호화하지 않고 {}로 비워 expired로 준다. findPlan은 주인의 플랜', async () => {
+		const all = await rejections.list(projectId, {}, null, 100, NONE);
+		expect(all.every((r) => !r.expired)).toBe(true);
+		const expired = await rejections.list(projectId, {}, null, 100, new Date(Date.now() + 60_000));
+		expect(expired.map((r) => [r.expired, r.headers])).toEqual(all.map(() => [true, {}]));
+		expect(expired[0]).toMatchObject({ reason: all[0]!.reason, size: 11 });
+		expect(await rejections.findPlan(projectId)).toBe('pro');
 	});
 
 	it('count — list와 같은 조건으로 그 project의 것만 센다', async () => {
@@ -68,7 +79,7 @@ describe('PrismaRejectedRequestRepository (통합)', () => {
 	it('list — 헤더 암호문이 변조됐으면 던진다', async () => {
 		const broken = await prisma.rejected_request.create({ data: { project_id: projectId, source_id: sourceA, reason: 'signature_missing', headers: new Uint8Array(randomBytes(40)), size: 3 } });
 		try {
-			await expect(rejections.list(projectId, {}, null, 100)).rejects.toThrow();
+			await expect(rejections.list(projectId, {}, null, 100, NONE)).rejects.toThrow();
 		} finally {
 			await prisma.rejected_request.delete({ where: { id: broken.id } });
 		}
@@ -76,7 +87,7 @@ describe('PrismaRejectedRequestRepository (통합)', () => {
 
 	it('소스를 지워도 기록은 남고 source_id가 비워진다', async () => {
 		await prisma.source.delete({ where: { id: sourceB } });
-		const all = await rejections.list(projectId, {}, null, 100);
+		const all = await rejections.list(projectId, {}, null, 100, NONE);
 		expect(all).toHaveLength(3);
 		expect(all.filter((r) => r.source_id === null)).toHaveLength(1);
 	});

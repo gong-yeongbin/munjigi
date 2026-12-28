@@ -33,6 +33,15 @@ describe('거부된 요청 카드', () => {
 		expect(screen.getByText('삭제된 소스 · 3분 전 · 0 B · #202')).toBeOnTheScreen();
 	});
 
+	it('보존 기간이 지난 것은 구분선 아래에 두고, 눌러도 헤더를 펼치지 않는다', async () => {
+		record('/projects/:id/rejected-requests', () => page([rejected('201', { headers: {}, expired: true })]));
+		await renderApp();
+		await openRejected();
+		expect(await screen.findByText('보관 기간이 지난 요청 · 헤더를 볼 수 없습니다')).toBeOnTheScreen();
+		await fireEvent.press(screen.getByText(/#201$/));
+		expect(screen.queryByText('(헤더 없음)')).toBeNull();
+	});
+
 	it('누르면 헤더를 펼치고 다시 누르면 접는다. 한 번에 하나만, 상세 화면은 없다', async () => {
 		record('/projects/:id/rejected-requests', () => page([rejected('201', { headers: { 'x-sig': 'bad', 'x-tag': ['a', 'b'] } }), rejected('202')]));
 		const result = await renderApp();

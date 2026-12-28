@@ -38,6 +38,16 @@ describe('전달 탭 목록', () => {
 		expect(screen.getAllByText('전달').length).toBeGreaterThanOrEqual(2);
 	});
 
+	it('보존 기간이 지난 것은 구분선 아래에 상태·응답을 그대로 두고, 눌러도 상세로 가지 않는다', async () => {
+		record('/projects/:id/deliveries', () => page([delivery('9001', { status: 'dead', expired: true })]));
+		const result = await renderApp('/deliveries');
+		expect(await screen.findByTestId('delivery-line1-9001')).toHaveTextContent('hook-a · 실패', { exact: true });
+		expect(screen.getByTestId('delivery-line2-9001')).toHaveTextContent(/^이벤트 #101 · 5분 전 · 시도 3 · 응답 .+ · #9001$/);
+		expect(screen.getByText('보관 기간이 지난 전달 · 상세를 열 수 없습니다')).toBeOnTheScreen();
+		await fireEvent.press(screen.getByTestId('delivery-line1-9001'));
+		expect(result.getPathname()).toBe('/deliveries');
+	});
+
 	it('끝에 닿으면 cursor로 다음 쪽, 더 없으면 멈추고, 당기면 첫 쪽만 다시', async () => {
 		let refreshed = false;
 		const calls = record('/projects/:id/deliveries', ({ query }) => {
@@ -201,7 +211,7 @@ describe('일괄 재시도', () => {
 		expect(await screen.findByRole('button', { name: 'hook-a' })).toBeOnTheScreen();
 		expect(screen.getByRole('button', { name: '전체' })).toBeSelected();
 		for (const name of ['오늘', '최근 7일', '최근 30일']) expect(screen.getByRole('button', { name })).toBeOnTheScreen();
-		expect(screen.getByText('한 번에 최대 1,000건. 더 있으면 다시 누릅니다. 보류된 것은 보낸 만큼 사용량에 더해집니다.')).toBeOnTheScreen();
+		expect(screen.getByText('한 번에 최대 1,000건. 더 있으면 다시 누릅니다. 보류된 것은 보낸 만큼 사용량에 더해집니다. 보관 기간이 지난 전달은 빠집니다.')).toBeOnTheScreen();
 
 		await fireEvent.press(screen.getByTestId('bulk-cancel'));
 		await waitFor(() => expect(screen.queryByRole('button', { name: '다시 보내기' })).toBeNull());

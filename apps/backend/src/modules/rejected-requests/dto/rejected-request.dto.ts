@@ -53,6 +53,9 @@ export class RejectedRequestDto {
 
 	@ApiProperty({ example: '2026-10-02T00:00:00.000Z' })
 	received_at: Date;
+
+	@ApiProperty({ description: '플랜 보존 기간이 지났는가. 지났으면 headers는 {}' })
+	expired: boolean;
 }
 
 export class RejectedRequestPageDto {

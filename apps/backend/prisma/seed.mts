@@ -5,7 +5,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { Redis } from 'ioredis';
 
-// 구글 로그인은 인증된 이메일이 같은 유저에 연결된다. 내 구글 이메일을 넣으면 로그인이 이 시드 유저(관리자·pro·시드 프로젝트)로 들어간다
+// 구글 로그인은 인증된 이메일이 같은 유저에 연결된다. 내 구글 이메일을 넣으면 로그인이 이 시드 유저(관리자·free·시드 프로젝트)로 들어간다
 const SEED_EMAIL = process.env.SEED_EMAIL || 'seed@munjigi.local';
 const SEED_PROJECT = '시드 프로젝트';
 
@@ -29,7 +29,8 @@ const encryptText = (plain: string): Uint8Array<ArrayBuffer> => encryptBytes(Buf
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const newSlug = (): string => Array.from({ length: 20 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
 
-// 시드 유저. pro 플랜이라 상한에 걸리지 않고, 서비스 관리자(is_admin)라 관리자 경로를 로컬에서 바로 볼 수 있다
+// 시드 유저. free 플랜이라 보존 기간 3일이 지난 기록이 '보관 기간 만료'로 보인다. 시드 리소스(프로젝트 1·소스 2·목적지 2)는 free 상한 안이다.
+// 서비스 관리자(is_admin)라 관리자 경로를 로컬에서 바로 볼 수 있다
 async function seedAccount(): Promise<void> {
 	if (await prisma.user.findUnique({ where: { email: SEED_EMAIL } })) {
 		console.log('시드 유저가 이미 있어 계정 시드는 건너뜁니다.');
@@ -40,13 +41,13 @@ async function seedAccount(): Promise<void> {
 		data: {
 			email: SEED_EMAIL,
 			name: '시드 유저',
-			plan: 'pro',
+			plan: 'free',
 			is_admin: true,
 			identities: { create: { provider: 'google', provider_user_id: 'seed-google-sub' } },
 		},
 	});
 
-	console.log('계정 시드 완료: 유저 1(pro)');
+	console.log('계정 시드 완료: 유저 1(free)');
 }
 
 // 계정 시드와 따로 멱등하게 둔다. 계정만 시드된 DB에도 다음 실행 때 들어간다.
@@ -210,10 +211,11 @@ async function seedActivity(): Promise<void> {
 	const connections = await prisma.connection.findMany({ where: { destination_id: localDestination.id } });
 	const toLocal = new Map(connections.map((c) => [c.source_id, c.id]));
 
-	// 최근 약 5일에 걸쳐 24건. 세 건에 한 건은 서명 있는 소스로 받는다
+	// 최근 약 5일에 걸쳐 24건. 세 건에 한 건은 서명 있는 소스로 받는다.
+	// 목록은 id 내림차순이라 실제 수신처럼 오래된 것(seq가 큰 것)부터 만들어 id와 받은 시각 순서를 맞춘다
 	const EVENT_COUNT = 24;
 	let thisPeriod = 0;
-	for (let seq = 0; seq < EVENT_COUNT; seq++) {
+	for (let seq = EVENT_COUNT - 1; seq >= 0; seq--) {
 		const signed = seq % 3 === 2;
 		const source = signed ? signedSource : plainSource;
 		const receivedAt = new Date(now.getTime() - (seq * 290 + 7) * MINUTE);
@@ -256,8 +258,9 @@ async function seedActivity(): Promise<void> {
 		{ source_id: signedSource.id, reason: 'signature_mismatch', size: 799, minutesAgo: 2600 },
 		{ source_id: plainSource.id, reason: 'usage_exceeded', size: 256, minutesAgo: 4100 },
 	];
+	// 이벤트와 같이 오래된 것부터 넣어 id와 받은 시각 순서를 맞춘다
 	await prisma.rejected_request.createMany({
-		data: rejected.map((r) => ({
+		data: [...rejected].reverse().map((r) => ({
 			project_id: project.id,
 			source_id: r.source_id,
 			reason: r.reason,

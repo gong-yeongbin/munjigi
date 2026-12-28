@@ -1,13 +1,14 @@
-import { ConflictException, ForbiddenException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, GoneException, HttpException, HttpStatus, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { type CountedPage, type ListQueryDto, toPage } from '@/common/http/pagination';
-import { INCLUDED_EVENTS } from '@/common/plan-limits';
+import { INCLUDED_EVENTS, retentionCutoff } from '@/common/plan-limits';
 import { DELIVERY_QUEUE, type DeliveryQueue } from '@/modules/deliveries/ports/delivery.queue';
 import { usagePeriod } from '@/modules/ingress/domain/usage-period';
 import { INGRESS_COUNTERS, type IngressCounters } from '@/modules/ingress/ports/ingress.counters';
-import { EVENT_REPOSITORY, type EventDetail, type EventFilter, type EventRepository, type EventRow } from './ports/event.repository';
+import { EVENT_REPOSITORY, type EventDetail, type EventFilter, type EventListRow, type EventRepository, type EventRow } from './ports/event.repository';
 
 const NOT_FOUND = { code: 'event_not_found', message: '이벤트가 없습니다.' };
+const EXPIRED = { code: 'event_expired', message: '보관 기간이 지난 이벤트입니다.' };
 
 @Injectable()
 export class EventService {
@@ -19,20 +20,34 @@ export class EventService {
 		@Inject(DELIVERY_QUEUE) private readonly queue: DeliveryQueue,
 	) {}
 
-	async list(projectId: number, query: ListQueryDto & EventFilter): Promise<CountedPage<EventRow>> {
+	// 보존 기간이 지난 것도 목록에는 남기되 받은 내용은 비워 expired로 준다(ADR 0013)
+	async list(projectId: number, query: ListQueryDto & EventFilter, now = new Date()): Promise<CountedPage<EventListRow>> {
 		const filter = { source_id: query.source_id, received_after: query.received_after, received_before: query.received_before };
 		const cursor = query.cursor === undefined ? null : BigInt(query.cursor);
-		const page = toPage(await this.events.list(projectId, filter, cursor, query.limit + 1), query.limit, (e) => e.id);
+		const expiredBefore = retentionCutoff(await this.events.findPlan(projectId), now);
+		const page = toPage(await this.events.list(projectId, filter, cursor, query.limit + 1, expiredBefore), query.limit, (e) => e.id);
 		// 총 건수는 첫 쪽에서만 센다
 		return { ...page, total: cursor === null ? await this.events.count(projectId, filter) : null };
 	}
 
-	async get(projectId: number, id: bigint): Promise<EventDetail> {
-		return (await this.events.find(projectId, id)) ?? this.notFound();
+	async get(projectId: number, id: bigint, now = new Date()): Promise<EventDetail> {
+		const found = (await this.events.find(projectId, id)) ?? this.notFound();
+		await this.rejectExpired(projectId, found.received_at, now);
+		return found;
 	}
 
-	async body(projectId: number, id: bigint): Promise<{ body: Buffer; content_type: string | null }> {
-		return (await this.events.findBody(projectId, id)) ?? this.notFound();
+	async body(projectId: number, id: bigint, now = new Date()): Promise<{ body: Buffer; content_type: string | null }> {
+		const { body, content_type, received_at } = (await this.events.findBody(projectId, id)) ?? this.notFound();
+		await this.rejectExpired(projectId, received_at, now);
+		return { body, content_type };
+	}
+
+	private async rejectExpired(projectId: number, receivedAt: Date, now: Date): Promise<void> {
+		if (receivedAt < retentionCutoff(await this.events.findPlan(projectId), now)) this.expired();
+	}
+
+	private expired(): never {
+		throw new GoneException(EXPIRED);
 	}
 
 	// 그 웹훅이 지금 막 다시 들어온 것처럼 새 event를 만들어 소스에 지금 걸린 연결들로 보낸다.
@@ -40,6 +55,7 @@ export class EventService {
 	async replay(projectId: number, id: bigint, now: Date): Promise<EventRow> {
 		const found = (await this.events.findForReplay(projectId, id)) ?? this.notFound();
 		const { event, source, project } = found;
+		if (event.received_at < retentionCutoff(project.plan, now)) this.expired();
 		if (project.suspended) throw new ForbiddenException({ code: 'project_suspended', message: '정지된 프로젝트입니다.' });
 		// 소스가 지워졌으면 어느 연결로 보낼지 알 수 없다
 		if (!source) throw new ConflictException({ code: 'source_deleted', message: '소스가 지워진 이벤트는 리플레이할 수 없습니다.' });

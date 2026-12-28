@@ -10,5 +10,8 @@ export const FREE_HOLD_LIMIT = 10_000;
 export const DELIVERY_RATE_PER_SEC = 5;
 // source·destination 각각, project당
 export const ENDPOINT_LIMIT: Record<Plan, number> = { free: 3, pro: Infinity, business: Infinity };
-// 이벤트·전달 기록·거부 기록을 보관하는 날수(Hookdeck과 같다). 지나면 보존 배치가 지운다
+// 이벤트·전달 기록·거부 기록의 내용을 볼 수 있는 날수(Hookdeck과 같다). 지나도 지우지 않고 열람·재전송만 막는다(ADR 0013)
 export const RETENTION_DAYS: Record<Plan, number> = { free: 3, pro: 7, business: 30 };
+const DAY_MS = 24 * 60 * 60 * 1_000;
+// 이 시각보다 먼저 받은(만든) 기록은 보존 기간이 지났다
+export const retentionCutoff = (plan: Plan, now: Date): Date => new Date(now.getTime() - RETENTION_DAYS[plan] * DAY_MS);

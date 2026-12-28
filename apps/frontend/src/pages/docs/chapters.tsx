@@ -347,7 +347,7 @@ export const CHAPTERS: Chapter[] = [
 
 				<H id="quota">포함량을 넘겼을 때</H>
 				<P>
-					Starter 플랜은 그 달의 포함량을 다 쓰면 웹훅을 계속 받아 저장하되 전달은 보류합니다. 보류된 전달은 포함량이 다시 생기면 직접 보낼 수 있고, 보존 기간이 지나면 지워집니다. 무엇을 한 건으로 세는지와 플랜별 한도는 <Link to="/pricing" className="underline underline-offset-4">요금</Link> 페이지에 있습니다.
+					Starter 플랜은 그 달의 포함량을 다 쓰면 웹훅을 계속 받아 저장하되 전달은 보류합니다. 보류된 전달은 포함량이 다시 생기면 직접 보낼 수 있고, 보존 기간이 지나면 더 보낼 수 없습니다. 보존 기간이 지난 기록은 목록 아래쪽에 흐리게 남고, 요청 경로 말고는 본문·헤더 같은 내용을 볼 수 없습니다. 무엇을 한 건으로 세는지와 플랜별 한도는 <Link to="/pricing" className="underline underline-offset-4">요금</Link> 페이지에 있습니다.
 				</P>
 			</>
 		),

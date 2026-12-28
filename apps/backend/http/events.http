@@ -46,7 +46,7 @@ X-Vendor: toss
 
 > {% client.global.set("eventId", response.body.id); %}
 
-### 이벤트 목록 — 최근 것부터, 본문 없이. 첫 쪽이라 total(같은 필터의 전체 건수)이 숫자. next_cursor를 eventCursor에 저장한다
+### 이벤트 목록 — 최근 것부터, 본문 없이. 보존 기간이 지난 것은 expired: true에 source_ip·headers가 비어 있다(path·query는 있다). 첫 쪽이라 total(같은 필터의 전체 건수)이 숫자. next_cursor를 eventCursor에 저장한다
 GET {{baseUrl}}/projects/{{projectId}}/events?limit=1
 Authorization: Bearer {{token}}
 
@@ -64,15 +64,15 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/projects/{{projectId}}/events?received_after=yesterday
 Authorization: Bearer {{token}}
 
-### 이벤트 단건 — 그 이벤트의 delivery 목록을 같이 준다
+### 이벤트 단건 — 그 이벤트의 delivery 목록을 같이 준다. 보존 기간이 지났으면 410 event_expired
 GET {{baseUrl}}/projects/{{projectId}}/events/{{eventId}}
 Authorization: Bearer {{token}}
 
-### 이벤트 본문 — 받은 바이트와 Content-Type 그대로
+### 이벤트 본문 — 받은 바이트와 Content-Type 그대로. 보존 기간이 지났으면 410 event_expired
 GET {{baseUrl}}/projects/{{projectId}}/events/{{eventId}}/body
 Authorization: Bearer {{token}}
 
-### 리플레이 — 새 이벤트로 지금 걸린 연결들에 다시 보낸다(201). 사용량 +1
+### 리플레이 — 새 이벤트로 지금 걸린 연결들에 다시 보낸다(201). 사용량 +1. 보존 기간이 지났으면 410 event_expired
 POST {{baseUrl}}/projects/{{projectId}}/events/{{eventId}}/replay
 Authorization: Bearer {{token}}
 

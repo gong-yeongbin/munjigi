@@ -4,7 +4,7 @@ Authorization: Bearer {{token}}
 
 > {% client.global.set("projectId", response.body.data[0].id); %}
 
-### 전달 목록 — 최근 것부터. 첫 쪽이라 total이 숫자. 첫 건의 id를 deliveryId에, next_cursor를 deliveryCursor에 저장한다. 없으면 events.http의 웹훅 수신을 먼저 실행한다
+### 전달 목록 — 최근 것부터. 보존 기간이 지난 것은 expired: true. 첫 쪽이라 total이 숫자. 첫 건의 id를 deliveryId에, next_cursor를 deliveryCursor에 저장한다. 없으면 events.http의 웹훅 수신을 먼저 실행한다
 GET {{baseUrl}}/projects/{{projectId}}/deliveries?limit=1
 Authorization: Bearer {{token}}
 
@@ -22,7 +22,7 @@ Authorization: Bearer {{token}}
 GET {{baseUrl}}/projects/{{projectId}}/deliveries?status=lost
 Authorization: Bearer {{token}}
 
-### 전달 단건 — 시도 기록을 같이 준다
+### 전달 단건 — 시도 기록을 같이 준다. 보존 기간이 지났으면 410 delivery_expired
 GET {{baseUrl}}/projects/{{projectId}}/deliveries/{{deliveryId}}
 Authorization: Bearer {{token}}
 
@@ -30,11 +30,11 @@ Authorization: Bearer {{token}}
 POST {{baseUrl}}/projects/{{projectId}}/deliveries/{{deliveryId}}/cancel
 Authorization: Bearer {{token}}
 
-### 수동 재시도 — pending으로 돌리고 manual 사유로 큐에 넣는다(200). 처리 중이면 409 delivery_pending. 보류(held)된 것은 사용량에 넣고, 연결이 아직 멈춰 있으면 409 delivery_held
+### 수동 재시도 — pending으로 돌리고 manual 사유로 큐에 넣는다(200). 처리 중이면 409 delivery_pending. 보류(held)된 것은 사용량에 넣고, 연결이 아직 멈춰 있으면 409 delivery_held. 보존 기간이 지났으면 410 delivery_expired
 POST {{baseUrl}}/projects/{{projectId}}/deliveries/{{deliveryId}}/retry
 Authorization: Bearer {{token}}
 
-### 일괄 재시도 — dead인 것을 한꺼번에(최대 1,000건). 돌린 수를 준다. status는 dead·failed·canceled·held. held는 돌린 수만큼 사용량에 넣는다
+### 일괄 재시도 — dead인 것을 한꺼번에(최대 1,000건). 돌린 수를 준다. status는 dead·failed·canceled·held. held는 돌린 수만큼 사용량에 넣는다. 보존 기간이 지난 것은 빠진다
 POST {{baseUrl}}/projects/{{projectId}}/deliveries/retry
 Authorization: Bearer {{token}}
 Content-Type: application/json

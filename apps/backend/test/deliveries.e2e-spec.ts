@@ -268,4 +268,31 @@ describe('deliveries (e2e)', () => {
 			await t.http().post(path(projectId, '/999999999999/cancel')).set(auth(owner)).expect(404);
 		});
 	});
+
+	describe('보존 기간', () => {
+		it('플랜 보존일이 지난 것은 목록에 expired로 남고, 상세·재시도는 410 delivery_expired, 일괄 재시도에서 빠진다. 취소는 된다', async () => {
+			// pro는 7일. 8일 전에 만든 것
+			const created_at = new Date(Date.now() - 8 * 24 * 60 * 60 * 1_000);
+			const old = await delivery({ status: 'dead', attempt: 10, created_at });
+			const held = await delivery({ status: 'held', created_at });
+			try {
+				const rows = (await t.http().get(path(projectId)).set(auth(owner)).expect(200)).body as DeliveryPageDto;
+				expect(rows.data.find((d) => String(d.id) === String(old.id))).toMatchObject({ status: 'dead', expired: true });
+				// 앞 테스트가 만든 것도 만든 시각으로 가른다
+				expect(rows.data.every((d) => d.expired === new Date(d.created_at) < new Date(Date.now() - 7 * 24 * 60 * 60 * 1_000))).toBe(true);
+
+				expect(errorOf(await t.http().get(path(projectId, `/${old.id}`)).set(auth(owner)).expect(410)).code).toBe('delivery_expired');
+				expect(errorOf(await t.http().post(path(projectId, `/${old.id}/retry`)).set(auth(owner)).expect(410)).code).toBe('delivery_expired');
+				expect(errorOf(await t.http().post(path(projectId, `/${held.id}/retry`)).set(auth(owner)).expect(410)).code).toBe('delivery_expired');
+				await t.http().post(path(projectId, '/retry')).set(auth(owner)).send({ status: 'dead' }).expect(200);
+				await t.http().post(path(projectId, '/retry')).set(auth(owner)).send({ status: 'held' }).expect(200);
+				for (const d of [old, held]) expect((await t.prisma.delivery.findUniqueOrThrow({ where: { id: d.id } })).status).toBe(d.status);
+				expect(await queued(old.id)).toEqual([]);
+
+				await t.http().post(path(projectId, `/${held.id}/cancel`)).set(auth(owner)).expect(200);
+			} finally {
+				await t.prisma.event.deleteMany({ where: { id: { in: [old.event_id, held.event_id] } } });
+			}
+		});
+	});
 });

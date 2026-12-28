@@ -30,6 +30,34 @@ describe('EventsPage', () => {
 		expect(screen.getByText('shop')).toBeDefined();
 	});
 
+	it('보존 기간이 지난 이벤트는 첫 만료 행 위에 구분선을 한 번 넣고 요청 줄은 그대로 둔다. 눌러도 상세가 열리지 않는다', async () => {
+		const expired = { ...EVENTS[1]!, id: '119', method: 'PUT', path: '/orders', query: 'v=2', source_ip: null, headers: {}, expired: true };
+		server.use(http.get('/api/projects/10/events', () => HttpResponse.json({ data: [{ ...EVENTS[0]!, expired: false }, expired, { ...expired, id: '118' }], next_cursor: null, total: 3 })));
+		renderApp('/app/events');
+		const DIVIDER = '보관 기간이 지난 요청 · 상세를 열 수 없습니다';
+		expect(await screen.findByRole('cell', { name: DIVIDER })).toBeDefined();
+		expect(screen.getAllByText(DIVIDER)).toHaveLength(1);
+		const rows = bodyRows();
+		// 만료되지 않은 행 → 구분선 → 만료된 행 순서
+		expect(within(rows[1]!).getByRole('cell', { name: DIVIDER })).toBeDefined();
+		expect(within(rows[2]!).getByRole('cell', { name: 'PUT /orders?v=2' })).toBeDefined();
+		expect(within(rows[2]!).getByText('2 B')).toBeDefined();
+		await user().click(within(rows[2]!).getByRole('cell', { name: 'PUT /orders?v=2' }));
+		expect(currentSearch().has('id')).toBe(false);
+		expect(screen.queryByRole('dialog')).toBeNull();
+		// 만료되지 않은 행은 그대로 열린다
+		await user().click(within(rows[0]!).getByText('/orders/42?v=2'));
+		await waitFor(() => expect(currentSearch().get('id')).toBe('121'));
+	});
+
+	it('주소로 만료된 이벤트를 열면 시트에 서버의 410 안내를 보여 주고 리플레이를 막는다', async () => {
+		const gone = () => HttpResponse.json({ code: 'event_expired', message: '보관 기간이 지난 이벤트입니다.' }, { status: 410 });
+		server.use(http.get('/api/projects/10/events/119', gone), http.get('/api/projects/10/events/119/body', gone));
+		renderApp('/app/events?id=119');
+		expect(await screen.findByText('보관 기간이 지난 이벤트입니다.', {}, { timeout: 5000 })).toBeDefined();
+		expect((screen.getByRole('button', { name: '리플레이' }) as HTMLButtonElement).disabled).toBe(true);
+	});
+
 	describe('받은 요청 탭: 한 쪽씩', () => {
 		// 1쪽 121·120(total 120), cursor=120이면 119, cursor=119이면 118. 받은 쿼리를 기록한다
 		const seen: URLSearchParams[] = [];
@@ -661,6 +689,16 @@ describe('EventsPage', () => {
 
 		await u.click(screen.getByRole('tab', { name: '받은 요청' }));
 		expect(await screen.findByText('/orders/42?v=2')).toBeDefined();
+	});
+
+	it('거부된 요청: 보존 기간이 지난 것은 구분선 아래에 두고 헤더 버튼을 없앤다', async () => {
+		server.use(http.get('/api/projects/10/rejected-requests', () => HttpResponse.json({ data: [REJECTED[0]!, { ...REJECTED[1]!, headers: {}, expired: true }], next_cursor: null, total: 2 })));
+		renderApp('/app/events?view=rejected');
+		expect(await screen.findByRole('cell', { name: '보관 기간이 지난 요청 · 헤더를 볼 수 없습니다' })).toBeDefined();
+		expect(screen.getAllByRole('button', { name: '헤더' })).toHaveLength(1);
+		const rows = bodyRows();
+		expect(within(rows[1]!).getByRole('cell', { name: '보관 기간이 지난 요청 · 헤더를 볼 수 없습니다' })).toBeDefined();
+		expect(within(rows[2]!).queryByRole('button', { name: '헤더' })).toBeNull();
 	});
 
 	it('전달이 없으면 안내 행, 응답 코드가 없으면 오류 문자열을 보여준다', async () => {

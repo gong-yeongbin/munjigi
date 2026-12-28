@@ -1,8 +1,8 @@
 import { api, type CountedPage } from './client';
 
-// 인그레스가 거부한 요청. 본문은 없다
+// 인그레스가 거부한 요청. 본문은 없다. 보존 기간이 지났으면 expired이고 headers가 {}
 export type RejectionReason = 'payload_too_large' | 'project_suspended' | 'no_connection' | 'signature_missing' | 'signature_mismatch' | 'timestamp_out_of_range' | 'usage_exceeded';
-export type RejectedRequest = { id: string; project_id: number; source_id: number | null; reason: RejectionReason; headers: Record<string, string | string[]>; size: number; received_at: string };
+export type RejectedRequest = { id: string; project_id: number; source_id: number | null; reason: RejectionReason; headers: Record<string, string | string[]>; size: number; received_at: string; expired: boolean };
 export type RejectedFilter = { source_id?: number; reason?: RejectionReason; cursor?: string };
 
 export const REASON_LABEL: Record<RejectionReason, string> = {

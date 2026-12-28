@@ -38,9 +38,9 @@ export class PrismaDeliveryApiRepository implements DeliveryApiRepository {
 		return row && { ...row, attempts: row.attempts.map((attempt) => ({ ...attempt, response_body: decryptText(this.cipher, attempt.response_body) })) };
 	}
 
-	async findHeld(projectId: number, id: bigint): Promise<{ paused: boolean } | null> {
+	async findHeld(projectId: number, id: bigint, expiredBefore: Date): Promise<{ paused: boolean } | null> {
 		const row = await this.prisma.delivery.findFirst({
-			where: { id, status: 'held', event: { project_id: projectId } },
+			where: { id, status: 'held', created_at: { gte: expiredBefore }, event: { project_id: projectId } },
 			select: { connection: { select: { paused_at: true } }, event: { select: { project: { select: { suspended_at: true } } } } },
 		});
 		if (!row) return null;
@@ -53,14 +53,15 @@ export class PrismaDeliveryApiRepository implements DeliveryApiRepository {
 		return { user_id: user.id, plan: user.plan };
 	}
 
-	async markRetry(projectId: number, id: bigint): Promise<delivery | 'not_found' | 'pending'> {
+	async markRetry(projectId: number, id: bigint, expiredBefore: Date): Promise<delivery | 'not_found' | 'pending' | 'expired'> {
 		const [updated] = await this.prisma.delivery.updateManyAndReturn({
-			where: { id, event: { project_id: projectId }, status: { not: 'pending' } },
+			where: { id, event: { project_id: projectId }, status: { not: 'pending' }, created_at: { gte: expiredBefore } },
 			data: { status: 'pending', next_attempt_at: null },
 		});
 		if (updated) return updated;
-		const current = await this.prisma.delivery.findFirst({ where: { id, event: { project_id: projectId } }, select: { id: true } });
-		return current ? 'pending' : 'not_found';
+		const current = await this.prisma.delivery.findFirst({ where: { id, event: { project_id: projectId } }, select: { created_at: true } });
+		if (!current) return 'not_found';
+		return current.created_at < expiredBefore ? 'expired' : 'pending';
 	}
 
 	async markBulkRetry(projectId: number, filter: BulkRetryFilter, limit: number): Promise<bigint[]> {

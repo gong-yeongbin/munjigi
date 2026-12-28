@@ -41,8 +41,8 @@ export const ME: Me = { id: 1, email: 'seed@munjigi.local', name: '시드', avat
 export const USAGE: Usage = { period: '202610', period_start: '2026-09-30T15:00:00.000Z', plan: 'pro', included: 10000, used: 1284, projects: [{ project_id: 10, name: 'shop', delivery_count: 812 }, { project_id: 11, name: 'blog', delivery_count: 0 }] };
 
 export const REJECTED: RejectedRequest[] = [
-	{ id: '51', project_id: 10, source_id: 7, reason: 'signature_mismatch', headers: { 'x-signature': 'bad' }, size: 11, received_at: '2026-10-15T02:00:00.000Z' },
-	{ id: '50', project_id: 10, source_id: null, reason: 'no_connection', headers: {}, size: 2, received_at: '2026-10-14T02:00:00.000Z' },
+	{ id: '51', project_id: 10, source_id: 7, reason: 'signature_mismatch', headers: { 'x-signature': 'bad' }, size: 11, received_at: '2026-10-15T02:00:00.000Z', expired: false },
+	{ id: '50', project_id: 10, source_id: null, reason: 'no_connection', headers: {}, size: 2, received_at: '2026-10-14T02:00:00.000Z', expired: false },
 ];
 
 const page = <T,>(data: T[], next_cursor: string | null = null) => HttpResponse.json({ data, next_cursor });

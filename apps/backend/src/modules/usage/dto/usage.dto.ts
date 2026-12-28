@@ -7,7 +7,7 @@ export class ProjectUsageDto {
 	@ApiProperty({ example: 'shop' })
 	name: string;
 
-	@ApiProperty({ description: '이번 달 이 프로젝트의 전달(delivery) 수. 보존 기간이 지나 지워진 것은 빠진다', example: 812 })
+	@ApiProperty({ description: '이번 달 이 프로젝트의 전달(delivery) 수. 보존 기간이 지난 것도 센다', example: 812 })
 	delivery_count: number;
 }
 

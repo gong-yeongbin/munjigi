@@ -80,9 +80,14 @@ export class EventDetailDto extends EventDto {
 	deliveries: DeliveryDto[];
 }
 
+export class EventListItemDto extends EventDto {
+	@ApiProperty({ description: '플랜 보존 기간이 지났는가. 지났으면 path·query는 그대로, source_ip는 null, headers는 {}이고 상세·본문·리플레이는 410 event_expired' })
+	expired: boolean;
+}
+
 export class EventPageDto {
-	@ApiProperty({ type: [EventDto] })
-	data: EventDto[];
+	@ApiProperty({ type: [EventListItemDto] })
+	data: EventListItemDto[];
 
 	@ApiProperty({ type: String, nullable: true, description: '다음 페이지 cursor. 없으면 null', example: '120' })
 	next_cursor: string | null;

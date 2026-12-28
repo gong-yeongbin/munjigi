@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Fragment, useState } from 'react';
 import { type RejectedFilter, type RejectedRequest, type RejectionReason, listRejected, REASON_LABEL } from '@/api/rejected';
+import { ExpiredDivider, firstExpiredIndex } from '@/components/ExpiredDivider';
 import { Pager, useCursorPages, usePageSize } from '@/components/Pager';
 import { Time } from '@/components/Time';
 import { Button } from '@/components/ui/button';
@@ -28,6 +29,7 @@ export function RejectedTable({ projectId, sourceOptions, sourceName }: Props) {
 	// 총 건수는 1쪽 응답에만 있다. 앞 쪽을 그대로 보여 주는 동안(placeholder)의 값은 기억하지 않는다
 	pager.remember(page.isPlaceholderData ? undefined : page.data);
 	const rows = page.data?.data ?? [];
+	const firstExpired = firstExpiredIndex(rows);
 	const changeFilter = (next: RejectedFilter) => setFilter(next);
 
 	return (
@@ -61,20 +63,24 @@ export function RejectedTable({ projectId, sourceOptions, sourceName }: Props) {
 						</TableRow>
 					</TableHeader>
 					<TableBody>
-						{rows.map((row: RejectedRequest) => (
+						{rows.map((row: RejectedRequest, i) => (
 							<Fragment key={row.id}>
-								<TableRow className="h-[42px]">
+								{i === firstExpired && <ExpiredDivider colSpan={6}>보관 기간이 지난 요청 · 헤더를 볼 수 없습니다</ExpiredDivider>}
+								<TableRow className={row.expired ? 'h-[42px] text-muted-foreground' : 'h-[42px]'}>
 									<TableCell>
 										<Time iso={row.received_at} />
 									</TableCell>
 									<TableCell>{sourceName(row.source_id)}</TableCell>
-									<TableCell className="text-destructive">{REASON_LABEL[row.reason]}</TableCell>
+									<TableCell className={row.expired ? undefined : 'text-destructive'}>{REASON_LABEL[row.reason]}</TableCell>
 									<TableCell className="text-right">{row.size.toLocaleString()} B</TableCell>
 									<TableCell className="text-muted-foreground">{row.id}</TableCell>
 									<TableCell>
-										<Button variant="ghost" size="xs" aria-expanded={expanded === row.id} onClick={() => setExpanded(expanded === row.id ? null : row.id)}>
-											헤더
-										</Button>
+										{/* 보존 기간이 지난 것은 헤더가 없어 펼치지 않는다 */}
+										{!row.expired && (
+											<Button variant="ghost" size="xs" aria-expanded={expanded === row.id} onClick={() => setExpanded(expanded === row.id ? null : row.id)}>
+												헤더
+											</Button>
+										)}
 									</TableCell>
 								</TableRow>
 								{expanded === row.id && (

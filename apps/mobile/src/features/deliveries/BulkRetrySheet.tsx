@@ -55,7 +55,7 @@ export function BulkRetrySheet({ visible, onClose, projectId, destinations }: { 
 							setKind,
 						)}
 					/>
-					<Text style={styles.note}>한 번에 최대 1,000건. 더 있으면 다시 누릅니다. 보류된 것은 보낸 만큼 사용량에 더해집니다.</Text>
+					<Text style={styles.note}>한 번에 최대 1,000건. 더 있으면 다시 누릅니다. 보류된 것은 보낸 만큼 사용량에 더해집니다. 보관 기간이 지난 전달은 빠집니다.</Text>
 				</ScrollView>
 				<View style={styles.actions}>
 					{/* 상태 칩 "취소"(canceled)와 글자가 같아 testID로 구분한다 */}

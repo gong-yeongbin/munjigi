@@ -23,7 +23,7 @@ X-Hub-Signature-256: sha256=0000000000000000000000000000000000000000000000000000
 
 { "note": "틀린 서명" }
 
-### 거부된 요청 목록 — 최근 것부터. 사유·헤더·크기가 있고 본문은 없다. 첫 쪽이라 total이 숫자 (소스당 분당 10건까지만 기록된다)
+### 거부된 요청 목록 — 최근 것부터. 사유·헤더·크기가 있고 본문은 없다. 보존 기간이 지난 것은 expired: true에 headers가 {}. 첫 쪽이라 total이 숫자 (소스당 분당 10건까지만 기록된다)
 GET {{baseUrl}}/projects/{{projectId}}/rejected-requests?limit=1
 Authorization: Bearer {{token}}
 

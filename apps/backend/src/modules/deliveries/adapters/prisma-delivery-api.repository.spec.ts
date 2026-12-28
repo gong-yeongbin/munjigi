@@ -13,6 +13,8 @@ describe('PrismaDeliveryApiRepository (통합)', () => {
 	const prisma = new PrismaService(config);
 	const cipher = new CipherService(config);
 	const deliveries = new PrismaDeliveryApiRepository(prisma, cipher);
+	// 만료 기준. 이보다 먼저 만든 것이 없어 만료된 것이 없다
+	const NONE = new Date(0);
 	let userId: number;
 	let projectId: number;
 	let otherProjectId: number;
@@ -84,9 +86,22 @@ describe('PrismaDeliveryApiRepository (통합)', () => {
 
 	it('markRetry — pending이 아니면 pending으로 돌린다. pending이면 그대로, 타 project면 not_found', async () => {
 		const dead = await create(projectId, 'dead');
-		expect(await deliveries.markRetry(projectId, dead.id)).toMatchObject({ id: dead.id, status: 'pending', next_attempt_at: null, attempt: 1 });
-		expect(await deliveries.markRetry(projectId, dead.id)).toBe('pending');
-		expect(await deliveries.markRetry(otherProjectId, dead.id)).toBe('not_found');
+		expect(await deliveries.markRetry(projectId, dead.id, NONE)).toMatchObject({ id: dead.id, status: 'pending', next_attempt_at: null, attempt: 1 });
+		expect(await deliveries.markRetry(projectId, dead.id, NONE)).toBe('pending');
+		expect(await deliveries.markRetry(otherProjectId, dead.id, NONE)).toBe('not_found');
+	});
+
+	it('markRetry·findHeld — expiredBefore보다 먼저 만든 것은 돌리지 않고 expired, held도 null', async () => {
+		const old = new Date('2026-10-01T00:00:00Z');
+		const cutoff = new Date('2026-10-02T00:00:00Z');
+		const dead = await create(projectId, 'dead', destinationA, old);
+		expect(await deliveries.markRetry(projectId, dead.id, cutoff)).toBe('expired');
+		expect(await status(dead.id)).toBe('dead');
+		const held = await create(projectId, 'held', destinationA, old);
+		expect(await deliveries.findHeld(projectId, held.id, cutoff)).toBeNull();
+		expect(await deliveries.findHeld(projectId, held.id, old)).toEqual({ paused: false });
+		// 다른 held·canceled 일괄 재시도 테스트가 고르지 않게 성공으로 닫는다
+		await prisma.delivery.update({ where: { id: held.id }, data: { status: 'succeeded' } });
 	});
 
 	it('findHeld·findOwner — held인 것만 알려 주고, 연결이 멈춰 있거나 project가 정지돼 있으면 paused다. 주인의 플랜을 준다', async () => {
@@ -97,20 +112,20 @@ describe('PrismaDeliveryApiRepository (통합)', () => {
 		const loose = await create(projectId, 'held');
 		const dead = await create(projectId, 'dead');
 
-		expect(await deliveries.findHeld(projectId, held.id)).toEqual({ paused: true });
+		expect(await deliveries.findHeld(projectId, held.id, NONE)).toEqual({ paused: true });
 		// 연결이 없는(지워진) 것은 멈춰 있지 않다
-		expect(await deliveries.findHeld(projectId, loose.id)).toEqual({ paused: false });
-		expect(await deliveries.findHeld(projectId, dead.id)).toBeNull();
-		expect(await deliveries.findHeld(otherProjectId, held.id)).toBeNull();
+		expect(await deliveries.findHeld(projectId, loose.id, NONE)).toEqual({ paused: false });
+		expect(await deliveries.findHeld(projectId, dead.id, NONE)).toBeNull();
+		expect(await deliveries.findHeld(otherProjectId, held.id, NONE)).toBeNull();
 
 		// held 일괄 재시도는 지금 보낼 수 있는 것만 고른다
 		expect(await deliveries.markBulkRetry(projectId, { status: 'held' }, 10)).toEqual([loose.id]);
 		expect(await status(held.id)).toBe('held');
 
 		await prisma.connection.update({ where: { id: connection.id }, data: { paused_at: null } });
-		expect(await deliveries.findHeld(projectId, held.id)).toEqual({ paused: false });
+		expect(await deliveries.findHeld(projectId, held.id, NONE)).toEqual({ paused: false });
 		await prisma.project.update({ where: { id: projectId }, data: { suspended_at: new Date() } });
-		expect(await deliveries.findHeld(projectId, held.id)).toEqual({ paused: true });
+		expect(await deliveries.findHeld(projectId, held.id, NONE)).toEqual({ paused: true });
 		expect(await deliveries.markBulkRetry(projectId, { status: 'held' }, 10)).toEqual([]);
 		await prisma.project.update({ where: { id: projectId }, data: { suspended_at: null } });
 		expect(await deliveries.markBulkRetry(projectId, { status: 'held' }, 10)).toEqual([held.id]);

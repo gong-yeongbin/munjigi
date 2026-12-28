@@ -210,7 +210,7 @@ model connection {
 // body는 받은 바이트 그대로다. 글자로 저장하면 UTF-8이 아닌 본문에서 저장이 실패하고, 목적지가 서명을
 // 직접 확인하려면 한 바이트도 달라지면 안 된다.
 // source를 지워도 event는 남는다(source_id NULL). 그래서 어느 project 것인지를 직접 가진다.
-// project를 지우면 같이 지워진다. 보존일이 지난 것은 배치가 지운다(8. delivery).
+// project를 지우면 같이 지워진다. 보존일이 지난 것은 지우지 않고 API가 내용 열람·재전송을 막는다(docs/adr/0013).
 // 같은 source에서 idempotency_key가 같으면 한 건으로 친다.
 // 받은 내용(path·query·source_ip·headers·body)은 AES-256-GCM 암호문(iv 12B + tag 16B + 암호문)으로 저장한다.
 // 이름에 _enc를 붙이지 않았지만 다섯 컬럼 모두 암호문이다. adapter가 복호화해 같은 이름의 평문 필드로 낸다. 근거는 docs/adr/0008.

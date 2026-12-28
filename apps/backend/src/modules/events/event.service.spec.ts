@@ -1,4 +1,5 @@
-import { ConflictException, ForbiddenException, HttpException, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, ForbiddenException, GoneException, HttpException, Logger, NotFoundException } from '@nestjs/common';
+import type { Plan } from '@prisma/client';
 import type { DeliveryQueue, QueuedDelivery } from '@/modules/deliveries/ports/delivery.queue';
 import type { IngressCounters } from '@/modules/ingress/ports/ingress.counters';
 import { EventService } from './event.service';
@@ -21,7 +22,7 @@ const row = {
 	headers: { 'content-type': 'application/json' },
 	content_type: 'application/json',
 	size: BODY.length,
-	received_at: new Date('2026-10-01T00:00:00Z'),
+	received_at: new Date('2026-10-06T00:00:00Z'),
 };
 // adapter가 복호화해 준 평문 event
 const original: ReplaySource['event'] = { ...row, body: BODY };
@@ -32,9 +33,20 @@ class FakeEvents implements EventRepository {
 	replay: ReplaySource | null = { event: original, source: { id: 7, connections: [{ id: 1, destination_id: 3, paused: false }] }, project: { user_id: 1, plan: 'pro', suspended: false } };
 	stored: NewReplay | null = null;
 	counted: [number, EventFilter][] = [];
+	plan: Plan = 'pro';
+	expiredBefore: Date | null = null;
 
-	list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number) {
-		return Promise.resolve(this.matching(projectId, filter).filter((e) => cursor === null || e.id < cursor).slice(0, take));
+	list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number, expiredBefore: Date) {
+		this.expiredBefore = expiredBefore;
+		return Promise.resolve(
+			this.matching(projectId, filter)
+				.filter((e) => cursor === null || e.id < cursor)
+				.slice(0, take)
+				.map((e) => ({ ...e, expired: e.received_at < expiredBefore })),
+		);
+	}
+	findPlan() {
+		return Promise.resolve(this.plan);
 	}
 	count(projectId: number, filter: EventFilter) {
 		this.counted.push([projectId, filter]);
@@ -48,7 +60,8 @@ class FakeEvents implements EventRepository {
 		return Promise.resolve(found ? { ...found, deliveries: [] } : null);
 	}
 	findBody(projectId: number, id: bigint) {
-		return Promise.resolve(projectId === PROJECT && id === 120n ? { body: BODY, content_type: 'application/json' } : null);
+		const found = this.rows.find((e) => e.project_id === projectId && e.id === id);
+		return Promise.resolve(found ? { body: BODY, content_type: 'application/json', received_at: found.received_at } : null);
 	}
 	findForReplay() {
 		return Promise.resolve(this.replay);
@@ -93,20 +106,42 @@ describe('EventService', () => {
 	});
 
 	it('list — 필터·커서를 넘기고 limit + 1로 다음 페이지를 판단한다. 총 건수는 cursor 없을 때만 같은 필터로 센다', async () => {
-		expect(await service.list(PROJECT, { limit: 1 })).toEqual({ data: [row], next_cursor: '120', total: 2 });
+		expect(await service.list(PROJECT, { limit: 1 }, NOW)).toEqual({ data: [{ ...row, expired: false }], next_cursor: '120', total: 2 });
 		expect(events.counted).toEqual([[PROJECT, { source_id: undefined, received_after: undefined, received_before: undefined }]]);
-		expect(await service.list(PROJECT, { limit: 1, cursor: 120 })).toEqual({ data: [{ ...row, id: 119n, source_id: null }], next_cursor: null, total: null });
+		expect(await service.list(PROJECT, { limit: 1, cursor: 120 }, NOW)).toEqual({ data: [{ ...row, id: 119n, source_id: null, expired: false }], next_cursor: null, total: null });
 		expect(events.counted).toHaveLength(1);
 		const after = new Date('2026-10-01T00:00:00Z');
-		expect(await service.list(PROJECT, { limit: 50, source_id: 7, received_after: after })).toEqual({ data: [row], next_cursor: null, total: 1 });
+		expect(await service.list(PROJECT, { limit: 50, source_id: 7, received_after: after }, NOW)).toEqual({ data: [{ ...row, expired: false }], next_cursor: null, total: 1 });
 		expect(events.counted[1]).toEqual([PROJECT, { source_id: 7, received_after: after, received_before: undefined }]);
 	});
 
+	it('list — 플랜 보존일만큼 앞선 시각을 만료 기준으로 넘긴다(pro 7일, free 3일)', async () => {
+		await service.list(PROJECT, { limit: 50 }, NOW);
+		expect(events.expiredBefore).toEqual(new Date('2026-09-30T03:00:00Z'));
+		events.plan = 'free';
+		expect((await service.list(PROJECT, { limit: 50 }, NOW)).data.map((e) => e.expired)).toEqual([false, false]);
+		expect(events.expiredBefore).toEqual(new Date('2026-10-04T03:00:00Z'));
+		// 받은 지 3일이 지나면 만료
+		expect((await service.list(PROJECT, { limit: 50 }, new Date('2026-10-09T00:00:01Z'))).data.map((e) => e.expired)).toEqual([true, true]);
+	});
+
 	it('get·body — 없거나 타 project면 404', async () => {
-		expect(await service.get(PROJECT, 120n)).toEqual({ ...row, deliveries: [] });
-		expect(await service.body(PROJECT, 120n)).toEqual({ body: BODY, content_type: 'application/json' });
-		await expect(service.get(PROJECT + 1, 120n)).rejects.toThrow(NotFoundException);
-		await expect(service.body(PROJECT, 999n)).rejects.toThrow(NotFoundException);
+		expect(await service.get(PROJECT, 120n, NOW)).toEqual({ ...row, deliveries: [] });
+		expect(await service.body(PROJECT, 120n, NOW)).toEqual({ body: BODY, content_type: 'application/json' });
+		await expect(service.get(PROJECT + 1, 120n, NOW)).rejects.toThrow(NotFoundException);
+		await expect(service.body(PROJECT, 999n, NOW)).rejects.toThrow(NotFoundException);
+	});
+
+	it('get·body — 플랜 보존 기간이 지났으면 410 event_expired. 기준 시각과 같으면 아직 볼 수 있다', async () => {
+		events.plan = 'free';
+		const boundary = new Date('2026-10-09T00:00:00Z');
+		await expect(service.get(PROJECT, 120n, boundary)).resolves.toMatchObject({ id: 120n });
+		const later = new Date('2026-10-09T00:00:01Z');
+		await expect(service.get(PROJECT, 120n, later)).rejects.toMatchObject({ response: { code: 'event_expired' }, status: 410 });
+		await expect(service.body(PROJECT, 120n, later)).rejects.toThrow(GoneException);
+		// 유료로 올리면 다시 볼 수 있다
+		events.plan = 'pro';
+		await expect(service.body(PROJECT, 120n, later)).resolves.toMatchObject({ content_type: 'application/json' });
 	});
 
 	describe('replay', () => {
@@ -134,6 +169,13 @@ describe('EventService', () => {
 
 			events.replay.source = null;
 			await expect(service.replay(PROJECT, 120n, NOW)).rejects.toThrow(ConflictException);
+			expect(counters.calls).toEqual([]);
+			expect(events.stored).toBeNull();
+		});
+
+		it('플랜 보존 기간이 지났으면 410 event_expired. 사용량을 올리지 않는다', async () => {
+			events.replay!.project.plan = 'free';
+			await expect(service.replay(PROJECT, 120n, new Date('2026-10-09T00:00:01Z'))).rejects.toMatchObject({ response: { code: 'event_expired' }, status: 410 });
 			expect(counters.calls).toEqual([]);
 			expect(events.stored).toBeNull();
 		});

@@ -1,12 +1,13 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { type Event, listEvents } from './api';
+import { type EventListItem, listEvents } from './api';
 import { useProject } from '@/features/projects/project';
 import * as clock from '@/shared/lib/clock';
 import { fromNow } from '@/shared/lib/time';
 import { FilterSheet, section, sourceSection } from './FilterSheet';
 import { bytes, requestLine } from './format';
+import { ExpiredDivider, startsExpired } from '@/shared/ui/ExpiredDivider';
 import { PagedList, usePagedQuery } from '@/shared/ui/PagedList';
 import { period, PERIODS, type PeriodKind } from '@/shared/lib/period';
 import { useSources } from '@/features/sources/useSources';
@@ -29,7 +30,7 @@ export function ReceivedList() {
 
 	return (
 		<>
-			<PagedList<Event>
+			<PagedList<EventListItem>
 				testID="received-list"
 				query={query}
 				onRefresh={refresh}
@@ -37,15 +38,25 @@ export function ReceivedList() {
 				empty="받은 이벤트가 없습니다. 소스 주소로 웹훅을 보내 보세요."
 				onFilter={() => setSheet(true)}
 				keyOf={(e) => e.id}
-				renderItem={(e) => (
-					<Pressable accessibilityRole="button" style={styles.card} onPress={() => router.push({ pathname: '/events/[id]', params: { id: e.id } })}>
-						<Text testID={`event-line1-${e.id}`} numberOfLines={1}>
-							<Text style={styles.method}>{e.method}</Text> {requestLine(e)}
-						</Text>
-						<Text testID={`event-line2-${e.id}`} style={styles.meta}>
-							{[name(e.source_id), fromNow(e.received_at), bytes(e.size), e.verified ? '확인' : '-', `#${e.id}`].join(' · ')}
-						</Text>
-					</Pressable>
+				renderItem={(e, prev) => (
+					<>
+						{startsExpired(e, prev) && <ExpiredDivider>보관 기간이 지난 요청 · 상세를 열 수 없습니다</ExpiredDivider>}
+						{/* 보존 기간이 지난 것은 본문·헤더를 볼 수 없어 흐리게 두고 상세로 가지 않는다 */}
+						<Pressable
+							accessibilityRole="button"
+							accessibilityState={{ disabled: e.expired }}
+							disabled={e.expired}
+							style={[styles.card, e.expired && styles.expired]}
+							onPress={() => router.push({ pathname: '/events/[id]', params: { id: e.id } })}
+						>
+							<Text testID={`event-line1-${e.id}`} numberOfLines={1}>
+								<Text style={styles.method}>{e.method}</Text> {requestLine(e)}
+							</Text>
+							<Text testID={`event-line2-${e.id}`} style={styles.meta}>
+								{[name(e.source_id), fromNow(e.received_at), bytes(e.size), e.verified ? '확인' : '-', `#${e.id}`].join(' · ')}
+							</Text>
+						</Pressable>
+					</>
 				)}
 			/>
 			<FilterSheet
@@ -69,4 +80,5 @@ const styles = StyleSheet.create({
 	card: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 8, gap: 4 },
 	method: { fontWeight: '700' },
 	meta: { color: '#666', fontSize: 13 },
+	expired: { opacity: 0.5 },
 });

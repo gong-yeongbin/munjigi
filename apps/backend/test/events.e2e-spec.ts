@@ -113,7 +113,7 @@ describe('events (e2e)', () => {
 		it('응답 키는 EventDto 필드와 같고 body·_enc가 없다. Swagger 스키마에도 _enc가 없다', async () => {
 			const page = await list('', owner);
 			const fields = ['id', 'project_id', 'source_id', 'idempotency_key', 'method', 'path', 'query', 'source_ip', 'verified', 'headers', 'content_type', 'size', 'received_at'];
-			for (const row of page.data) expect(Object.keys(row).sort()).toEqual([...fields].sort());
+			for (const row of page.data) expect(Object.keys(row).sort()).toEqual([...fields, 'expired'].sort());
 			expect(page.data[0]!.source_ip).toMatch(/127\.0\.0\.1|::1/);
 			const detail = (await t.http().get(path(projectId, `/${first}`)).set(auth(owner)).expect(200)).body as EventDetailDto;
 			expect(Object.keys(detail).sort()).toEqual([...fields, 'deliveries'].sort());
@@ -237,6 +237,32 @@ describe('events (e2e)', () => {
 			expect(errorOf(await t.http().post(freePath).set(auth(free)).expect(403)).code).toBe('project_suspended');
 
 			await t.http().post(path(projectId, `/${event.id}/replay`)).set(auth(owner)).expect(404);
+		});
+	});
+
+	describe('보존 기간', () => {
+		it('플랜 보존일이 지난 것은 목록에 expired로 남기고(경로·쿼리는 두고 IP·헤더는 비운다), 상세·본문·리플레이는 410 event_expired. 사용량은 그대로', async () => {
+			// pro는 7일. 8일 전에 받은 것
+			const received_at = new Date(Date.now() - 8 * 24 * 60 * 60 * 1_000);
+			const old = await t.prisma.event.create({ data: { project_id: projectId, source_id: source.id, idempotency_key: `k:${randomUUID()}`, method: 'POST', ...t.eventContent({ path: '/old', query: 'a=1', headers: { 'x-old': '1' } }), size: 2, received_at } });
+			try {
+				const row = (await list('')).data.find((e) => String(e.id) === String(old.id));
+				expect(row).toMatchObject({ method: 'POST', path: '/old', query: 'a=1', source_ip: null, headers: {}, size: 2, expired: true });
+				expect((await list('')).data.filter((e) => String(e.id) !== String(old.id)).every((e) => !e.expired)).toBe(true);
+
+				const before = await usage(owner);
+				for (const request of [t.http().get(path(projectId, `/${old.id}`)), t.http().get(path(projectId, `/${old.id}/body`)), t.http().post(path(projectId, `/${old.id}/replay`))]) {
+					expect(errorOf(await request.set(auth(owner)).expect(410)).code).toBe('event_expired');
+				}
+				expect(await usage(owner)).toBe(before);
+
+				// business(30일)로 올리면 다시 볼 수 있다
+				await t.prisma.user.update({ where: { id: owner.user_id }, data: { plan: 'business' } });
+				await t.http().get(path(projectId, `/${old.id}`)).set(auth(owner)).expect(200);
+			} finally {
+				await t.prisma.user.update({ where: { id: owner.user_id }, data: { plan: 'pro' } });
+				await t.prisma.event.delete({ where: { id: old.id } });
+			}
 		});
 	});
 });

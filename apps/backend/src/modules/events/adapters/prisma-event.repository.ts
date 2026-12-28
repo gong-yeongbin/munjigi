@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import type { event, Prisma } from '@prisma/client';
+import type { event, Plan, Prisma } from '@prisma/client';
 import { CipherService } from '@/infra/cipher/cipher.service';
-import { decryptEventContent, encryptEventContent } from '@/infra/cipher/encrypted-column';
+import { decryptEventContent, decryptText, encryptEventContent } from '@/infra/cipher/encrypted-column';
 import { PrismaService } from '@/infra/prisma/prisma.service';
-import type { EventDetail, EventFilter, EventRepository, EventRow, NewReplay, ReplaySource } from '../ports/event.repository';
+import type { EventDetail, EventFilter, EventListRow, EventRepository, EventRow, NewReplay, ReplaySource } from '../ports/event.repository';
 
 // 본문은 목록·상세에 넣지 않는다
 const WITHOUT_BODY = { body: true } as const;
@@ -27,18 +27,24 @@ export class PrismaEventRepository implements EventRepository {
 		return { ...row, ...decryptEventContent<Prisma.JsonValue>(this.cipher, row) };
 	}
 
-	async list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number): Promise<EventRow[]> {
+	// 보존 기간이 지난 것은 목록에서 요청 줄(path·query)만 복호화하고 source_ip·headers는 복호화하지 않고 비운다
+	async list(projectId: number, filter: EventFilter, cursor: bigint | null, take: number, expiredBefore: Date): Promise<EventListRow[]> {
 		const rows = await this.prisma.event.findMany({
 			where: { ...where(projectId, filter), ...(cursor === null ? {} : { id: { lt: cursor } }) },
 			omit: WITHOUT_BODY,
 			orderBy: { id: 'desc' },
 			take,
 		});
-		return rows.map((row) => this.toRow(row));
+		return rows.map((row) => (row.received_at < expiredBefore ? { ...row, path: decryptText(this.cipher, row.path), query: decryptText(this.cipher, row.query), source_ip: null, headers: {}, expired: true } : { ...this.toRow(row), expired: false }));
 	}
 
 	count(projectId: number, filter: EventFilter): Promise<number> {
 		return this.prisma.event.count({ where: where(projectId, filter) });
+	}
+
+	async findPlan(projectId: number): Promise<Plan> {
+		const { user } = await this.prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { user: { select: { plan: true } } } });
+		return user.plan;
 	}
 
 	async find(projectId: number, id: bigint): Promise<EventDetail | null> {
@@ -46,9 +52,9 @@ export class PrismaEventRepository implements EventRepository {
 		return row && this.toRow(row);
 	}
 
-	async findBody(projectId: number, id: bigint): Promise<{ body: Buffer; content_type: string | null } | null> {
-		const row = await this.prisma.event.findFirst({ where: { id, project_id: projectId }, select: { body: true, content_type: true } });
-		return row && { body: this.cipher.decryptBytes(row.body), content_type: row.content_type };
+	async findBody(projectId: number, id: bigint): Promise<{ body: Buffer; content_type: string | null; received_at: Date } | null> {
+		const row = await this.prisma.event.findFirst({ where: { id, project_id: projectId }, select: { body: true, content_type: true, received_at: true } });
+		return row && { body: this.cipher.decryptBytes(row.body), content_type: row.content_type, received_at: row.received_at };
 	}
 
 	async findForReplay(projectId: number, id: bigint): Promise<ReplaySource | null> {

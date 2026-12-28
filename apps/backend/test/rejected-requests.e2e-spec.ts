@@ -1,5 +1,7 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { Logger } from '@nestjs/common';
+import { CipherService } from '@/infra/cipher/cipher.service';
+import { encryptJson } from '@/infra/cipher/encrypted-column';
 import type { RejectedRequestPageDto } from '@/modules/rejected-requests/dto/rejected-request.dto';
 import { newSlug } from '@/modules/sources/domain/slug';
 import { createTestApp, errorOf, type LoggedIn, type TestApp } from './support';
@@ -60,7 +62,7 @@ describe('rejected-requests (e2e)', () => {
 		expect(mismatch).toMatchObject({ project_id: projectId, size: 7, headers: { 'x-signature': 'deadbeef', 'content-type': 'application/json' } });
 		expect(typeof mismatch.id).toBe('string');
 		expect(mismatch).not.toHaveProperty('body');
-		for (const row of page.data) expect(Object.keys(row).sort()).toEqual(['headers', 'id', 'project_id', 'reason', 'received_at', 'size', 'source_id']);
+		for (const row of page.data) expect(Object.keys(row).sort()).toEqual(['expired', 'headers', 'id', 'project_id', 'reason', 'received_at', 'size', 'source_id']);
 	});
 
 	it('헤더를 복호화하지 못하면 500 internal_error. 로그를 남긴다', async () => {
@@ -127,5 +129,18 @@ describe('rejected-requests (e2e)', () => {
 
 		const page = await list('?reason=no_connection');
 		expect(page.data.map((r) => r.source_id)).toEqual([null]);
+	});
+
+	it('플랜 보존일이 지난 것은 목록에 expired로 남기고 헤더를 비운다', async () => {
+		// pro는 7일. 8일 전에 받은 것
+		const received_at = new Date(Date.now() - 8 * 24 * 60 * 60 * 1_000);
+		const old = await t.prisma.rejected_request.create({ data: { project_id: projectId, source_id: signed.id, reason: 'signature_missing', headers: encryptJson(t.app.get(CipherService), { 'x-old': '1' }), size: 4, received_at } });
+		try {
+			const page = await list('');
+			expect(page.data.find((r) => String(r.id) === String(old.id))).toMatchObject({ reason: 'signature_missing', headers: {}, size: 4, expired: true });
+			expect(page.data.filter((r) => String(r.id) !== String(old.id)).every((r) => !r.expired)).toBe(true);
+		} finally {
+			await t.prisma.rejected_request.delete({ where: { id: old.id } });
+		}
 	});
 });

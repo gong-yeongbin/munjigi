@@ -14,6 +14,8 @@ export type DeliveryAttempt = {
 	response_body: string | null;
 	attempted_at: string;
 };
+// 목록 행. 보존 기간이 지났으면 expired이고 상세·재시도는 410
+export type DeliveryListItem = Delivery & { expired: boolean };
 export type DeliveryDetail = Delivery & { attempts: DeliveryAttempt[] };
 export type DeliveryFilter = { status?: DeliveryStatus; destination_id?: number; event_id?: string; cursor?: string };
 export type BulkRetryStatus = 'dead' | 'failed' | 'canceled' | 'held';
@@ -30,7 +32,7 @@ export const TRIGGER_LABEL: Record<AttemptTrigger, string> = {
 
 const base = (projectId: number) => `/projects/${projectId}/deliveries`;
 
-export const listDeliveries = async (projectId: number, filter: DeliveryFilter, limit: number) => (await api.get<CountedPage<Delivery>>(base(projectId), { params: { limit, ...filter } })).data;
+export const listDeliveries = async (projectId: number, filter: DeliveryFilter, limit: number) => (await api.get<CountedPage<DeliveryListItem>>(base(projectId), { params: { limit, ...filter } })).data;
 export const getDelivery = async (projectId: number, id: string) => (await api.get<DeliveryDetail>(`${base(projectId)}/${id}`)).data;
 export const retryDelivery = async (projectId: number, id: string) => (await api.post<Delivery>(`${base(projectId)}/${id}/retry`)).data;
 export const cancelDelivery = async (projectId: number, id: string) => (await api.post<Delivery>(`${base(projectId)}/${id}/cancel`)).data;

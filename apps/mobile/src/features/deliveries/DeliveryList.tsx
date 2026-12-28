@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
-import { listDeliveries } from './api';
-import type { Delivery, DeliveryStatus } from '@/features/events/api';
+import { type DeliveryListItem, listDeliveries } from './api';
+import type { DeliveryStatus } from '@/features/events/api';
 import { useProject } from '@/features/projects/project';
 import { FilterSheet, section } from '@/features/events/FilterSheet';
+import { ExpiredDivider, startsExpired } from '@/shared/ui/ExpiredDivider';
 import { PagedList, usePagedQuery } from '@/shared/ui/PagedList';
 import { STATUS_LABEL } from '@/features/events/status';
 import { fromNow } from '@/shared/lib/time';
@@ -29,7 +30,7 @@ export function DeliveryList({ eventId, onClearEvent }: { eventId: string | unde
 
 	return (
 		<>
-			<PagedList<Delivery>
+			<PagedList<DeliveryListItem>
 				testID="delivery-list"
 				query={query}
 				onRefresh={refresh}
@@ -44,15 +45,25 @@ export function DeliveryList({ eventId, onClearEvent }: { eventId: string | unde
 						</Pressable>
 					)
 				}
-				renderItem={(d) => (
-					<Pressable accessibilityRole="button" style={styles.card} onPress={() => router.push({ pathname: '/deliveries/[id]', params: { id: d.id } })}>
-						<Text testID={`delivery-line1-${d.id}`} style={styles.strong}>
-							{name(d.destination_id)} · {STATUS_LABEL[d.status]}
-						</Text>
-						<Text testID={`delivery-line2-${d.id}`} style={styles.meta}>
-							{[`이벤트 #${d.event_id}`, fromNow(d.created_at), `시도 ${d.attempt}`, `응답 ${d.last_status_code ?? d.last_error ?? '-'}`, `#${d.id}`].join(' · ')}
-						</Text>
-					</Pressable>
+				renderItem={(d, prev) => (
+					<>
+						{startsExpired(d, prev) && <ExpiredDivider>보관 기간이 지난 전달 · 상세를 열 수 없습니다</ExpiredDivider>}
+						{/* 보존 기간이 지난 것은 시도 기록(응답 본문)을 볼 수 없어 흐리게 두고 상세로 가지 않는다 */}
+						<Pressable
+							accessibilityRole="button"
+							accessibilityState={{ disabled: d.expired }}
+							disabled={d.expired}
+							style={[styles.card, d.expired && styles.expired]}
+							onPress={() => router.push({ pathname: '/deliveries/[id]', params: { id: d.id } })}
+						>
+							<Text testID={`delivery-line1-${d.id}`} style={styles.strong}>
+								{name(d.destination_id)} · {STATUS_LABEL[d.status]}
+							</Text>
+							<Text testID={`delivery-line2-${d.id}`} style={styles.meta}>
+								{[`이벤트 #${d.event_id}`, fromNow(d.created_at), `시도 ${d.attempt}`, `응답 ${d.last_status_code ?? d.last_error ?? '-'}`, `#${d.id}`].join(' · ')}
+							</Text>
+						</Pressable>
+					</>
 				)}
 			/>
 			<FilterSheet
@@ -72,6 +83,7 @@ export function DeliveryList({ eventId, onClearEvent }: { eventId: string | unde
 const styles = StyleSheet.create({
 	card: { backgroundColor: '#fff', borderRadius: 8, padding: 12, marginBottom: 8, gap: 4 },
 	strong: { fontWeight: '600' },
+	expired: { opacity: 0.5 },
 	meta: { color: '#666', fontSize: 13 },
 	chip: { alignSelf: 'flex-start', backgroundColor: '#e8f2fd', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6, marginBottom: 8 },
 	chipText: { color: '#208AEF', fontWeight: '600' },

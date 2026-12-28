@@ -71,6 +71,16 @@ describe('받은 요청 목록', () => {
 		expect(screen.getByTestId('event-line2-103')).toHaveTextContent('#9 · 5분 전 · 10 B · 확인 · #103', { exact: true });
 	});
 
+	it('보존 기간이 지난 것은 첫 만료 카드 위에 구분선을 한 번 넣고 요청 줄은 그대로 둔다. 눌러도 상세로 가지 않는다', async () => {
+		record('/projects/:id/events', () => page([event('102'), event('101', { method: 'PUT', path: '/orders', query: 'v=2', source_ip: null, expired: true }), event('100', { expired: true })]));
+		const result = await renderApp();
+		expect(await screen.findByTestId('event-line1-101')).toHaveTextContent('PUT /orders?v=2', { exact: true });
+		expect(screen.getAllByText('보관 기간이 지난 요청 · 상세를 열 수 없습니다')).toHaveLength(1);
+		expect(screen.getByTestId('event-line2-101')).toHaveTextContent('stripe · 5분 전 · 10 B · 확인 · #101', { exact: true });
+		await fireEvent.press(screen.getByTestId('event-line1-101'));
+		expect(result.getPathname()).toBe('/');
+	});
+
 	it('끝에 닿으면 next_cursor로 다음 20건을 붙이고, null이면 더 부르지 않는다. 총 건수는 첫 쪽 값', async () => {
 		const calls = twoPages();
 		await renderApp();

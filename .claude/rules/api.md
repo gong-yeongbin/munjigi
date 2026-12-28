@@ -123,6 +123,7 @@ type Actor =
 - 비밀 컬럼 `signing_secret_enc`, `billing_key_enc`, `key_hash`는 `select`·`omit`으로 뺀다.
 - 예외는 `destination.headers_enc`. adapter가 복호화하고 service가 비밀 값을 가려서 낸다.
 - 받은 웹훅 내용(`event`의 `path`·`query`·`source_ip`·`headers`·`body`, `rejected_request.headers`, `delivery_attempt.response_body`)도 예외다. 이름에 `_enc`가 없지만 암호문이고, adapter가 복호화해 같은 이름의 평문 필드로 채워 낸다. 근거는 `docs/adr/0008-payload-encryption.md`.
+- 플랜 보존 기간(`RETENTION_DAYS`)이 지난 기록은 지우지 않는다. 이벤트·거부 기록·전달 목록은 `expired: true`로 남긴다. 이벤트는 요청 줄(`path`·`query`)만 복호화해 두고 `source_ip`·`headers`는 비워 내고, 거부 기록의 `headers`도 비워 낸다. 이벤트 상세·본문·리플레이와 전달 상세·재시도는 410 `<리소스>_expired`. 기준 시각은 service가 `retentionCutoff(plan, now)`로 정한다. 근거는 `docs/adr/0013-retention-hide-instead-of-delete.md`.
 - api_key 원문은 생성 응답에서 한 번만 준다.
 
 ## 오류
@@ -142,6 +143,7 @@ throw new NotFoundException({ code: 'source_not_found', message: '소스가 없�
 | 403  | `forbidden`, `plan_limit`                  |
 | 404  | `<리소스>_not_found`                       |
 | 409  | `<리소스>_conflict` (slug 중복 등)         |
+| 410  | `<리소스>_expired` (플랜 보존 기간 지남)   |
 | 413  | `payload_too_large`                        |
 | 429  | `rate_limited`, `usage_exceeded`           |
 

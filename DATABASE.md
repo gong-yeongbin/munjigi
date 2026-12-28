@@ -171,7 +171,7 @@ source → destination M:N. 같은 project끼리만 잇는다(adapter에서 검�
 
 ### event
 
-받은 웹훅 한 건. 기록이자 전달이 실패했을 때 다시 보내는 원본이다. source를 지워도 남으므로 project를 직접 가진다. 보존일이 지난 것은 배치가 지운다.
+받은 웹훅 한 건. 기록이자 전달이 실패했을 때 다시 보내는 원본이다. source를 지워도 남으므로 project를 직접 가진다. 보존일이 지난 것은 지우지 않고 API가 내용 열람·재전송을 막는다.
 받은 내용(path·query·source_ip·headers·body)은 다섯 컬럼 모두 암호문이다.
 
 | 컬럼              | 타입           | NULL | 기본값   | 설명                                                                                      |

@@ -13,7 +13,7 @@ export class UsageService {
 	) {}
 
 	// 이번 달(KST) user 사용량. used는 인그레스가 세는 Valkey 카운터(리플레이 포함·거부 제외)라 청구 기준과 같다.
-	// projects는 DB의 delivery 행을 센 조회용 수치라 보존 기간이 지나 지워진 만큼 used보다 작을 수 있다
+	// projects는 DB의 delivery 행을 센 조회용 수치라 지운 프로젝트의 전달만큼 used보다 작을 수 있다
 	async get(userId: number, now = new Date()): Promise<UsageDto> {
 		const plan = await this.usage.findPlan(userId);
 		// JWT는 서명만 검증하므로 행이 지워진 뒤에도 만료 전까지 유효하다

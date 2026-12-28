@@ -13,6 +13,8 @@ describe('PrismaEventRepository (통합)', () => {
 	const cipher = new CipherService(config);
 	const events = new PrismaEventRepository(prisma, cipher);
 	const BODY = Buffer.from('{"n":1}');
+	// 만료 기준. 이보다 먼저 받은 것이 없어 만료된 것이 없다
+	const NONE = new Date(0);
 	let userId: number;
 	let projectId: number;
 	let otherProjectId: number;
@@ -48,14 +50,25 @@ describe('PrismaEventRepository (통합)', () => {
 	});
 
 	it('list — 그 project의 것만 id 내림차순, 본문 없이. cursor·source_id·기간으로 거른다', async () => {
-		const all = await events.list(projectId, {}, null, 100);
+		const all = await events.list(projectId, {}, null, 100, NONE);
 		expect(all.map((e) => e.id)).toEqual([...ids].reverse());
 		expect(all[0]).not.toHaveProperty('body');
 		expect(all[0]).toMatchObject({ method: 'PUT', path: '/a', query: 'q=1', headers: { 'x-v': '1' }, size: BODY.length });
-		expect((await events.list(projectId, {}, ids[2]!, 100)).map((e) => e.id)).toEqual([ids[1], ids[0]]);
-		expect(await events.list(projectId, {}, null, 2)).toHaveLength(2);
-		expect((await events.list(projectId, { source_id: sourceId }, null, 100)).map((e) => e.id)).toEqual([ids[2], ids[1], ids[0]]);
-		expect((await events.list(projectId, { received_after: new Date('2026-10-02T00:00:00Z'), received_before: new Date('2026-10-04T00:00:00Z') }, null, 100)).map((e) => e.id)).toEqual([ids[2], ids[1]]);
+		expect((await events.list(projectId, {}, ids[2]!, 100, NONE)).map((e) => e.id)).toEqual([ids[1], ids[0]]);
+		expect(await events.list(projectId, {}, null, 2, NONE)).toHaveLength(2);
+		expect((await events.list(projectId, { source_id: sourceId }, null, 100, NONE)).map((e) => e.id)).toEqual([ids[2], ids[1], ids[0]]);
+		expect((await events.list(projectId, { received_after: new Date('2026-10-02T00:00:00Z'), received_before: new Date('2026-10-04T00:00:00Z') }, null, 100, NONE)).map((e) => e.id)).toEqual([ids[2], ids[1]]);
+	});
+
+	it('list — expiredBefore보다 먼저 받은 것은 path·query만 두고 source_ip·headers를 비워 expired로 준다', async () => {
+		const listed = await events.list(projectId, {}, null, 100, new Date('2026-10-03T00:00:00Z'));
+		expect(listed.map((e) => e.expired)).toEqual([false, false, true, true]);
+		expect(listed[1]).toMatchObject({ path: '/a', query: 'q=1', headers: { 'x-v': '1' }, expired: false });
+		expect(listed[2]).toMatchObject({ id: ids[1], method: 'PUT', path: '/a', query: 'q=1', source_ip: null, headers: {}, size: BODY.length, expired: true });
+	});
+
+	it('findPlan — project 주인의 플랜', async () => {
+		expect(await events.findPlan(projectId)).toBe('pro');
 	});
 
 	it('count — list와 같은 조건으로 그 project의 것만 센다', async () => {
@@ -74,6 +87,7 @@ describe('PrismaEventRepository (통합)', () => {
 		const body = await events.findBody(projectId, ids[0]!);
 		expect(body!.body.equals(BODY)).toBe(true);
 		expect(body!.content_type).toBe('application/json');
+		expect(body!.received_at).toEqual(new Date('2026-10-01T00:00:00Z'));
 		expect(await events.findBody(otherProjectId, ids[0]!)).toBeNull();
 	});
 
@@ -97,7 +111,7 @@ describe('PrismaEventRepository (통합)', () => {
 		it('list·find·findBody·findForReplay가 복호화해 평문으로 준다. 목록·상세에 body가 없다', async () => {
 			const id = (await createEncrypted()).id;
 			try {
-				const listed = await events.list(projectId, {}, null, 100);
+				const listed = await events.list(projectId, {}, null, 100, NONE);
 				const plain = { path: '/orders/7', query: 'x=1', source_ip: '198.51.100.1', headers: { 'x-v': '2' } };
 				expect(listed[0]).toMatchObject({ id, ...plain });
 				expect(listed[0]).not.toHaveProperty('body');
@@ -120,7 +134,7 @@ describe('PrismaEventRepository (통합)', () => {
 			const headersBroken = (await createEncrypted({ headers: new Uint8Array(randomBytes(40)) })).id;
 			const bodyBroken = (await createEncrypted({ body: new Uint8Array(randomBytes(40)) })).id;
 			try {
-				await expect(events.list(projectId, {}, null, 100)).rejects.toThrow();
+				await expect(events.list(projectId, {}, null, 100, NONE)).rejects.toThrow();
 				await expect(events.find(projectId, headersBroken)).rejects.toThrow();
 				await expect(events.findForReplay(projectId, headersBroken)).rejects.toThrow();
 				await expect(events.findBody(projectId, bodyBroken)).rejects.toThrow();

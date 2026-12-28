@@ -135,9 +135,14 @@ export class DeliveryDetailDto extends DeliveryDto {
 	attempts: DeliveryAttemptDto[];
 }
 
+export class DeliveryListItemDto extends DeliveryDto {
+	@ApiProperty({ description: '플랜 보존 기간이 지났는가. 지났으면 상세·재시도는 410 delivery_expired이고 일괄 재시도에서 빠진다' })
+	expired: boolean;
+}
+
 export class DeliveryPageDto {
-	@ApiProperty({ type: [DeliveryDto] })
-	data: DeliveryDto[];
+	@ApiProperty({ type: [DeliveryListItemDto] })
+	data: DeliveryListItemDto[];
 
 	@ApiProperty({ type: String, nullable: true, description: '다음 페이지 cursor. 없으면 null', example: '345' })
 	next_cursor: string | null;

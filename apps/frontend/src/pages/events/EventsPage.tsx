@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { type Event, type EventFilter, listEvents, listSources } from '@/api/events';
+import { type EventFilter, type EventListItem, listEvents, listSources } from '@/api/events';
 import { useProject } from '@/auth/project';
+import { ExpiredDivider, firstExpiredIndex } from '@/components/ExpiredDivider';
 import { Pager, useCursorPages, usePageSize } from '@/components/Pager';
 import { Time } from '@/components/Time';
 import { Input } from '@/components/ui/input';
@@ -53,6 +54,7 @@ export function EventsPage() {
 	// 총 건수는 1쪽 응답에만 있다. 앞 쪽을 그대로 보여 주는 동안(placeholder)의 값은 기억하지 않는다
 	pager.remember(page.isPlaceholderData ? undefined : page.data);
 	const rows = page.data?.data ?? [];
+	const firstExpired = firstExpiredIndex(rows);
 	const sourceName = (id: number | null) => (id === null ? '삭제된 소스' : (sources.data?.find((s) => s.id === id)?.name ?? `#${id}`));
 
 	const changeFilter = (next: EventFilter) => setFilter(next);
@@ -105,20 +107,24 @@ export function EventsPage() {
 								</TableRow>
 							</TableHeader>
 							<TableBody>
-								{rows.map((row: Event) => (
-									<TableRow key={row.id} className="h-[42px] cursor-pointer" onClick={() => open(row.id)}>
-										<TableCell>
-											<Time iso={row.received_at} />
-										</TableCell>
-										<TableCell>{sourceName(row.source_id)}</TableCell>
-										<TableCell>
-											<span className="font-semibold">{row.method}</span> {row.path || '/'}
-											{row.query ? `?${row.query}` : ''}
-										</TableCell>
-										<TableCell className="text-right">{row.size.toLocaleString()} B</TableCell>
-										<TableCell>{row.verified ? '확인' : '-'}</TableCell>
-										<TableCell className="text-muted-foreground">{row.id}</TableCell>
-									</TableRow>
+								{rows.map((row: EventListItem, i) => (
+									<Fragment key={row.id}>
+										{i === firstExpired && <ExpiredDivider colSpan={6}>보관 기간이 지난 요청 · 상세를 열 수 없습니다</ExpiredDivider>}
+										{/* 보존 기간이 지난 것은 본문·헤더를 볼 수 없어 상세를 열지 않는다 */}
+										<TableRow className={row.expired ? 'h-[42px] text-muted-foreground hover:bg-transparent' : 'h-[42px] cursor-pointer'} onClick={row.expired ? undefined : () => open(row.id)}>
+											<TableCell>
+												<Time iso={row.received_at} />
+											</TableCell>
+											<TableCell>{sourceName(row.source_id)}</TableCell>
+											<TableCell>
+												<span className="font-semibold">{row.method}</span> {row.path || '/'}
+												{row.query ? `?${row.query}` : ''}
+											</TableCell>
+											<TableCell className="text-right">{row.size.toLocaleString()} B</TableCell>
+											<TableCell>{row.verified ? '확인' : '-'}</TableCell>
+											<TableCell className="text-muted-foreground">{row.id}</TableCell>
+										</TableRow>
+									</Fragment>
 								))}
 								{rows.length === 0 && (
 									<TableRow className="hover:bg-transparent">

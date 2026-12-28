@@ -11,7 +11,8 @@ type Props<T> = {
 	noProject: boolean | undefined;
 	empty: string;
 	onFilter: () => void;
-	renderItem: (item: T) => ReactElement;
+	// prev는 바로 위 카드. 구분선(보관 기간 만료)처럼 앞 카드와 비교해 끼우는 것에 쓴다
+	renderItem: (item: T, prev: T | undefined) => ReactElement;
 	keyOf: (item: T) => string;
 	// 필터 줄 아래에 붙는 것(전달의 이벤트 조건 칩)
 	header?: ReactNode;
@@ -38,7 +39,7 @@ export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFil
 			testID={testID}
 			data={items}
 			keyExtractor={keyOf}
-			renderItem={({ item }) => renderItem(item)}
+			renderItem={({ item, index }) => renderItem(item, items[index - 1])}
 			onEndReached={more}
 			refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void onRefresh()} />}
 			ListHeaderComponent={
