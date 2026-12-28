@@ -28,6 +28,7 @@ const fakeGoogle = () => {
 		renderButton: vi.fn((parent: HTMLElement) => {
 			parent.textContent = 'Google 버튼';
 		}),
+		revoke: vi.fn(),
 	};
 	window.google = { accounts: { id } };
 	return { id, choose: (credential: string) => callback!({ credential }) };

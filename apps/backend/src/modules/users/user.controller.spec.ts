@@ -10,4 +10,12 @@ describe('UserController', () => {
 		expect(await controller.me({ kind: 'user', user_id: 7, project_id: null })).toBe(me);
 		expect(getMe).toHaveBeenCalledWith(7);
 	});
+
+	it('탈퇴는 주체의 user_id로 service.deleteMe를 부른다', async () => {
+		const deleteMe = vi.fn().mockResolvedValue(undefined);
+		const controller = new UserController({ deleteMe } as unknown as UserService);
+
+		expect(await controller.deleteMe({ kind: 'user', user_id: 7, project_id: null })).toBeUndefined();
+		expect(deleteMe).toHaveBeenCalledWith(7);
+	});
 });

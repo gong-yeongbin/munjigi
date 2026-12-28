@@ -4,6 +4,7 @@ type CredentialResponse = { credential: string };
 type GoogleId = {
 	initialize(options: { client_id: string; callback: (response: CredentialResponse) => void; ux_mode?: 'popup' }): void;
 	renderButton(parent: HTMLElement, options: { theme?: 'outline' | 'filled_blue'; size?: 'large'; text?: 'signin_with' | 'continue_with'; width?: number; locale?: string }): void;
+	revoke(hint: string, done: () => void): void;
 };
 declare global {
 	interface Window {
@@ -32,4 +33,17 @@ export async function renderGoogleButton(parent: HTMLElement, clientId: string, 
 	const id = await loadGoogle();
 	id.initialize({ client_id: clientId, callback: ({ credential }) => onToken(credential), ux_mode: 'popup' });
 	id.renderButton(parent, { theme: 'outline', size: 'large', text: 'continue_with', width: 336, locale: 'ko' });
+}
+
+// 탈퇴할 때 구글 계정 쪽 연결(서드 파티 앱 목록의 munjigi)을 끊는다. 서버는 구글 토큰을 갖고 있지 않아 브라우저에서 한다.
+// 클라이언트 ID가 없는 로컬(개발용 토큰)이거나 스크립트·네트워크가 실패해도 탈퇴는 이미 끝났으니 오류를 던지지 않는다
+export async function revokeGoogle(clientId: string | undefined, email: string): Promise<void> {
+	if (!clientId) return;
+	try {
+		const id = await loadGoogle();
+		id.initialize({ client_id: clientId, callback: () => undefined });
+		await new Promise<void>((resolve) => id.revoke(email, resolve));
+	} catch {
+		// 위 주석대로 무시한다
+	}
 }

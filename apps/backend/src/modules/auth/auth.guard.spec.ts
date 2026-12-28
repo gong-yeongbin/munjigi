@@ -23,13 +23,14 @@ function contextFor(handler: keyof Routes, request: Request): ExecutionContext {
 	} as unknown as ExecutionContext;
 }
 
-// 토큰 'valid-<userId>'만 유효하다. project 20은 user 10의 것
+// 토큰 'valid-<userId>'만 유효하다. project 20은 user 10의 것. user 99는 탈퇴해 행이 없다
 const tokens: TokenIssuer = {
 	issue: (userId) => Promise.resolve(`valid-${userId}`),
 	verify: (token) => Promise.resolve(token.startsWith('valid-') ? Number(token.slice(6)) : null),
 };
 const projects: ProjectAccessRepository = {
 	isOwner: (projectId, userId) => Promise.resolve(projectId === 20 && userId === 10),
+	userExists: (userId) => Promise.resolve(userId !== 99),
 };
 
 const guard = new AuthGuard(new Reflector(), tokens, projects);
@@ -75,6 +76,14 @@ describe('AuthGuard', () => {
 			const error = await guard.canActivate(contextFor('loggedIn', request(token, projectId))).catch((e: unknown) => e);
 			expect(error).toBeInstanceOf(NotFoundException);
 			expect((error as NotFoundException).getResponse()).toMatchObject({ code: 'project_not_found' });
+		}
+	});
+
+	it('서명이 맞아도 탈퇴해 user 행이 없으면 401 unauthenticated. project 경로도 404가 아니라 401', async () => {
+		for (const req of [request('valid-99'), request('valid-99', '20'), request('valid-99', 'abc')]) {
+			const error = await guard.canActivate(contextFor('loggedIn', req)).catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(UnauthorizedException);
+			expect((error as UnauthorizedException).getResponse()).toMatchObject({ code: 'unauthenticated' });
 		}
 	});
 });

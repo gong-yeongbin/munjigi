@@ -78,6 +78,7 @@ API 하나를 만들 때 둘 곳 (`src/modules/<기능>/`, 예: `sources`)
 | ----------- | -------------------------------------------------------------------------------------------------------- |
 | 라우트 표시 | 모든 라우트에 `@Public()` 또는 `@Authenticated()`. 둘 다 없으면 전역 가드가 403. `/health`도 `@Public()` |
 | 주체        | JWT(user), api_key(project 고정). 핸들러는 `@Actor()`로 받는다                                           |
+| 탈퇴한 user | 서명이 맞는 JWT라도 user 행이 없으면 가드가 401 `unauthenticated`. 탈퇴는 `DELETE /users/me`(ADR 0014)    |
 | 역할        | 없다. 소유자가 전부 할 수 있다                                                                           |
 | 소유 검사   | `:projectId` 가드가 project의 user_id를 JWT user와, api_key면 키의 project_id와 대조                     |
 | 조회 조건   | 목록·단건 모두 소유 조건. project는 `user_id`, project 리소스는 `project_id`                             |

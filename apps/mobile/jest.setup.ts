@@ -34,6 +34,7 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
 		hasPlayServices: jest.fn(() => Promise.resolve(true)),
 		signIn: jest.fn(() => Promise.resolve({ type: 'success', data: { idToken: 'google-id-token' } })),
 		signOut: jest.fn(() => Promise.resolve(null)),
+		revokeAccess: jest.fn(() => Promise.resolve(null)),
 	},
 }));
 

@@ -53,12 +53,12 @@ describe('usage (e2e)', () => {
 		expect(mine).toMatchObject({ plan: 'free', included: INCLUDED_EVENTS.free, used: 0, projects: [] });
 	});
 
-	it('행이 지워진 user의 토큰은 404 user_not_found', async () => {
+	it('행이 지워진(탈퇴한) user의 토큰은 가드가 401 unauthenticated', async () => {
 		const gone = await t.login();
 		await t.prisma.user_identity.deleteMany({ where: { user_id: gone.user_id } });
 		await t.prisma.user.delete({ where: { id: gone.user_id } });
-		const response = await t.http().get(PATH).set(auth(gone)).expect(404);
-		expect(errorOf(response).code).toBe('user_not_found');
+		const response = await t.http().get(PATH).set(auth(gone)).expect(401);
+		expect(errorOf(response).code).toBe('unauthenticated');
 	});
 
 	it('토큰이 없으면 401', async () => {

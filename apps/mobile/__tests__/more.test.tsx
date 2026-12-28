@@ -1,3 +1,4 @@
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { http, HttpResponse } from 'msw';
@@ -381,6 +382,52 @@ describe('내 정보', () => {
 		expect(await screen.findByText('불러오는 중')).toBeOnTheScreen();
 		release();
 		expect(await screen.findByText('내 정보를 읽지 못했습니다.')).toBeOnTheScreen();
+	});
+
+	it('계정 삭제: 확인 Alert에서 삭제를 고르면 DELETE /users/me, 구글 연결을 끊고 로그인 화면으로', async () => {
+		process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID = 'web-client';
+		jest.spyOn(Alert, 'alert');
+		let deleted = 0;
+		server.use(
+			http.get(url('/users/me'), () => HttpResponse.json(me)),
+			http.delete(url('/users/me'), () => {
+				deleted++;
+				return new HttpResponse(null, { status: 204 });
+			}),
+		);
+		try {
+			await renderApp('/me');
+			await fireEvent.press(await screen.findByRole('button', { name: '계정 삭제' }));
+			expect(Alert.alert).toHaveBeenCalledWith('계정을 삭제할까요?', expect.any(String), expect.any(Array));
+			expect(deleted).toBe(0);
+			await act(() => alertButtons()[1].onPress?.());
+			await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('계정을 삭제했습니다.'));
+			expect(deleted).toBe(1);
+			expect(GoogleSignin.revokeAccess).toHaveBeenCalledTimes(1);
+			expect(await screen.findByText('구글 계정으로 바로 시작할 수 있습니다.')).toBeOnTheScreen();
+		} finally {
+			delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+		}
+	});
+
+	it('계정 삭제: 그대로 두기는 요청하지 않고, 서버가 거부하면 오류 Alert에 로그인 유지', async () => {
+		jest.spyOn(Alert, 'alert');
+		let deleted = 0;
+		server.use(
+			http.get(url('/users/me'), () => HttpResponse.json(me)),
+			http.delete(url('/users/me'), () => {
+				deleted++;
+				return HttpResponse.json({ code: 'subscription_conflict', message: '구독을 먼저 해지하세요.' }, { status: 409 });
+			}),
+		);
+		await renderApp('/me');
+		await fireEvent.press(await screen.findByRole('button', { name: '계정 삭제' }));
+		expect(alertButtons()[0]).toMatchObject({ text: '그대로 두기', style: 'cancel' });
+		expect(deleted).toBe(0);
+		await act(() => alertButtons()[1].onPress?.());
+		await waitFor(() => expect(Alert.alert).toHaveBeenCalledWith('구독을 먼저 해지하세요.'));
+		expect(deleted).toBe(1);
+		expect(screen.getByTestId('me-이름')).toBeOnTheScreen();
 	});
 });
 

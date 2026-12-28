@@ -39,3 +39,14 @@ export async function googleSignOut(): Promise<void> {
 		// 무시
 	}
 }
+
+// 탈퇴할 때 구글 계정 쪽 연결(서드 파티 앱 목록의 munjigi)을 끊는다. 서버는 구글 토큰을 갖고 있지 않아 기기에서 한다.
+// 탈퇴는 이미 끝났으니 실패해도 무시한다
+export async function googleRevoke(): Promise<void> {
+	if (!googleEnabled()) return;
+	try {
+		await load().GoogleSignin.revokeAccess();
+	} catch {
+		// 무시
+	}
+}

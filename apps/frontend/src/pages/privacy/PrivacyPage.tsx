@@ -4,13 +4,13 @@ import { PublicLayout } from '@/layout/PublicLayout';
 // 개인정보처리방침. 스토어(Play·App Store) 등록에 이 페이지 주소(/privacy)를 쓴다.
 // 내용은 실제로 모으는 것과 같아야 한다: 계정은 prisma schema의 user·user_identity, 보존일은 백엔드 plan-limits.ts의 RETENTION_DAYS,
 // 서버 로그 14일은 infra/backend/logs.tf, 암호화 대상은 ADR 0008. 이 중 하나가 바뀌면 여기도 고치고 시행일을 올린다
-export const EFFECTIVE_DATE = '2026년 12월 24일';
+export const EFFECTIVE_DATE = '2026년 12월 28일';
 export const OPERATOR = '공영빈';
 export const CONTACT_EMAIL = 'youngbin816@gmail.com';
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
 	return (
-		<section className="mt-12">
+		<section id={id} className="mt-12">
 			<h2 className="text-2xl font-bold tracking-tight">{title}</h2>
 			<div className="mt-4 space-y-3 text-[17px] leading-relaxed text-ink-muted">{children}</div>
 		</section>
@@ -96,9 +96,10 @@ export function PrivacyPage() {
 						/>
 					</Section>
 
-					<Section title="6. 이용자의 권리">
+					{/* Play 데이터 보안 양식의 "계정 삭제 요청 URL"이 이 절(/privacy#delete-account)을 가리킨다 */}
+					<Section id="delete-account" title="6. 이용자의 권리">
 						<p>
-							이용자는 언제든 자기 개인정보의 열람, 정정, 삭제, 처리 정지를 요청할 수 있습니다. 프로젝트와 그 기록은 대시보드에서 직접 지울 수 있습니다. 회원 탈퇴(계정과 모든 데이터 삭제)는 가입한 이메일로 <Mail />에
+							이용자는 언제든 자기 개인정보의 열람, 정정, 삭제, 처리 정지를 요청할 수 있습니다. 프로젝트와 그 기록은 대시보드에서 직접 지울 수 있습니다. 회원 탈퇴(계정과 모든 데이터 삭제)는 웹 대시보드의 내 정보 화면이나 앱의 내 정보 화면에서 “계정 삭제”로 직접 할 수 있고, 누르는 즉시 계정·프로젝트·웹훅 기록이 모두 지워지며 Google 계정과의 연결도 해제됩니다. 로그인할 수 없다면 가입한 이메일로 <Mail />에
 							요청하면 확인 후 지체 없이 처리합니다.
 						</p>
 					</Section>

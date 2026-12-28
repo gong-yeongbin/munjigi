@@ -9,4 +9,8 @@ export class PrismaProjectAccessRepository implements ProjectAccessRepository {
 	async isOwner(projectId: number, userId: number): Promise<boolean> {
 		return (await this.prisma.project.count({ where: { id: projectId, user_id: userId } })) > 0;
 	}
+
+	async userExists(userId: number): Promise<boolean> {
+		return (await this.prisma.user.count({ where: { id: userId } })) > 0;
+	}
 }

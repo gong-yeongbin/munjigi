@@ -14,7 +14,7 @@ export class UsageController {
 	@Get()
 	@ApiOperation({ summary: '이번 달(KST) 내 사용량과 포함량, 프로젝트별 이벤트 수를 조회한다' })
 	@ApiResponse({ status: 200, type: UsageDto })
-	@ApiResponse({ status: 404, description: 'user_not_found — 행이 지워진 뒤의 토큰' })
+	@ApiResponse({ status: 404, description: 'user_not_found — 가드를 지난 뒤 다른 요청이 탈퇴시킨 경우' })
 	get(@Actor() actor: Actor): Promise<UsageDto> {
 		return this.usage.get(actor.user_id);
 	}

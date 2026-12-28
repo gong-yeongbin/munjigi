@@ -1,5 +1,5 @@
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
-import { GoogleSignInError, googleEnabled, googleIdToken, googleSignOut } from '@/features/auth/google';
+import { GoogleSignInError, googleEnabled, googleIdToken, googleRevoke, googleSignOut } from '@/features/auth/google';
 
 const signIn = jest.mocked(GoogleSignin.signIn);
 
@@ -52,5 +52,16 @@ describe('구글 로그인 모듈', () => {
 		expect(GoogleSignin.signOut).toHaveBeenCalledTimes(1);
 		jest.mocked(GoogleSignin.signOut).mockRejectedValueOnce(new Error('x'));
 		await expect(googleSignOut()).resolves.toBeUndefined();
+	});
+
+	it('revoke는 client ID가 있으면 revokeAccess를 부르고 실패는 무시, 없으면 모듈을 부르지 않는다', async () => {
+		await googleRevoke();
+		expect(GoogleSignin.revokeAccess).toHaveBeenCalledTimes(1);
+		jest.mocked(GoogleSignin.revokeAccess).mockRejectedValueOnce(new Error('x'));
+		await expect(googleRevoke()).resolves.toBeUndefined();
+		delete process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+		jest.clearAllMocks();
+		await googleRevoke();
+		expect(GoogleSignin.revokeAccess).not.toHaveBeenCalled();
 	});
 });

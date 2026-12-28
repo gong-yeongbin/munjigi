@@ -26,4 +26,15 @@ describe('PrivacyPage', () => {
 		);
 		expect(screen.getByRole('link', { name: '개인정보처리방침' }).getAttribute('href')).toBe('/privacy');
 	});
+
+	it('탈퇴 방법을 담은 절에 #delete-account가 붙어 있다(Play 계정 삭제 요청 URL)', () => {
+		const { container } = render(
+			<MemoryRouter>
+				<PrivacyPage />
+			</MemoryRouter>
+		);
+		const section = container.querySelector('#delete-account');
+		expect(section?.querySelector('h2')?.textContent).toBe('6. 이용자의 권리');
+		expect(section?.textContent).toMatch(/“계정 삭제”로 직접/);
+	});
 });

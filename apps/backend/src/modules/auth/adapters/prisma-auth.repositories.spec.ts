@@ -27,7 +27,7 @@ describe('Prisma auth 저장소 (통합)', () => {
 		await prisma.$disconnect();
 	});
 
-	it('가입하면 user(free)·google identity·첫 project(서명 키 암호화)가 생기고, 내 project만 isOwner가 true다', async () => {
+	it('가입하면 user(free)·google identity·첫 project(서명 키 암호화)가 생기고, 내 project만 isOwner가 true, userExists가 true다', async () => {
 		const p = profile();
 		const userId = await accounts.signUpWithGoogle(p, FIRST);
 		createdUserIds.push(userId);
@@ -42,12 +42,14 @@ describe('Prisma auth 저장소 (통합)', () => {
 		expect(cipher.decrypt(project!.signing_secret_enc!)).toBe('rdsec_test');
 		expect(await access.isOwner(project!.id, userId)).toBe(true);
 		expect(await access.isOwner(project!.id, userId + 1)).toBe(false);
+		expect(await access.userExists(userId)).toBe(true);
 	});
 
-	it('없는 sub·이메일·project는 null/false', async () => {
+	it('없는 sub·이메일·project·user는 null/false', async () => {
 		expect(await accounts.findUserIdByGoogleSub('sub-none')).toBeNull();
 		expect(await accounts.findUserIdByEmail('none@test.munjigi.local')).toBeNull();
 		expect(await access.isOwner(2147483647, 2147483647)).toBe(false);
+		expect(await access.userExists(2147483647)).toBe(false);
 	});
 
 	it('기존 유저에 구글 identity를 연결한다', async () => {
