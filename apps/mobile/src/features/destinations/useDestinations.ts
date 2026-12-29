@@ -6,5 +6,5 @@ export function useDestinations(projectId: number | undefined) {
 	const query = useQuery({ queryKey: ['destinations', projectId], queryFn: () => listDestinations(projectId!), enabled: projectId !== undefined });
 	const destinations = query.data ?? [];
 	const name = (id: number | null) => (id === null ? '삭제된 목적지' : (destinations.find((d) => d.id === id)?.name ?? `#${id}`));
-	return { destinations, name };
+	return { query, destinations, name };
 }

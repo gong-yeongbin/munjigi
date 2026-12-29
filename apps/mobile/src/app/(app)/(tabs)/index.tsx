@@ -28,11 +28,11 @@ export default function Events() {
 				onChange={change}
 			/>
 			<View testID="received-view" style={[styles.body, view !== 'received' && styles.hidden]}>
-				<ReceivedList />
+				<ReceivedList active={view === 'received'} />
 			</View>
 			{rejectedSeen && (
 				<View testID="rejected-view" style={[styles.body, view !== 'rejected' && styles.hidden]}>
-					<RejectedList />
+					<RejectedList active={view === 'rejected'} />
 				</View>
 			)}
 		</View>

@@ -4,18 +4,22 @@ import { errorMessage } from '@/shared/api/client';
 import { type Connection, describeRetry } from '@/features/connections/api';
 import { useProject } from '@/features/projects/project';
 import { useConnections } from '@/features/connections/useConnections';
+import { usePullToRefresh, useRefreshOnFocus } from '@/shared/lib/useRefreshOnFocus';
 
 // 연결 탭. 소스 → 목적지 연결 목록(최대 200개 한 번에). 카드를 누르면 상세, "새 연결"로 만든다
 export default function Connections() {
 	const project = useProject();
 	const projectId = project.current?.id;
-	const { query, sourceName, destinationName } = useConnections(projectId);
+	const { query, sourcesQuery, destinationsQuery, sourceName, destinationName } = useConnections(projectId);
+	const pull = usePullToRefresh(query.refetch);
+	// 이름이 비지 않게 소스·목적지 목록도 같이 다시 부른다. 상세·새 연결 화면은 자동 새로고침하지 않는다
+	useRefreshOnFocus([query, sourcesQuery, destinationsQuery]);
 
 	const message = () => {
 		if (project.loading) return '불러오는 중';
 		if (projectId === undefined) return '프로젝트를 먼저 만드세요.';
 		if (query.isPending) return '불러오는 중';
-		if (query.isError) return errorMessage(query.error);
+		if (pull.showsError(query)) return errorMessage(query.error);
 		return '연결이 없습니다. 소스와 목적지를 만든 뒤 이어 주세요.';
 	};
 
@@ -31,7 +35,7 @@ export default function Connections() {
 				testID="connection-list"
 				data={query.data ?? []}
 				keyExtractor={(c) => String(c.id)}
-				refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={() => void query.refetch()} />}
+				refreshControl={<RefreshControl refreshing={pull.pulling} onRefresh={pull.pull} />}
 				ListEmptyComponent={
 					<View>
 						<Text style={styles.empty}>{message()}</Text>

@@ -15,7 +15,7 @@ import { useSources } from '@/features/sources/useSources';
 const LIMIT = 20;
 
 // 받은 요청 카드 목록. 기본 최근 7일. 소스 필터는 고른 프로젝트에만 붙는다(프로젝트를 바꾸면 모든 소스)
-export function ReceivedList() {
+export function ReceivedList({ active }: { active: boolean }) {
 	const project = useProject();
 	const projectId = project.current?.id;
 	const { sources, name } = useSources(projectId);
@@ -32,6 +32,7 @@ export function ReceivedList() {
 		<>
 			<PagedList<EventListItem>
 				testID="received-list"
+				active={active}
 				query={query}
 				onRefresh={refresh}
 				noProject={project.loading ? undefined : projectId === undefined}

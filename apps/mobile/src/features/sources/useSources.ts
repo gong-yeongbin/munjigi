@@ -6,5 +6,5 @@ export function useSources(projectId: number | undefined) {
 	const query = useQuery({ queryKey: ['sources', projectId], queryFn: () => listSources(projectId!), enabled: projectId !== undefined });
 	const sources = query.data ?? [];
 	const name = (id: number | null) => (id === null ? '삭제된 소스' : (sources.find((s) => s.id === id)?.name ?? `#${id}`));
-	return { sources, name };
+	return { query, sources, name };
 }

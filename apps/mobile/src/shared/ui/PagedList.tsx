@@ -2,11 +2,12 @@ import { hashKey, type InfiniteData, type QueryKey, useInfiniteQuery, useQueryCl
 import { type ReactElement, type ReactNode, useEffect } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { type CountedPage, errorMessage } from '@/shared/api/client';
+import { usePullToRefresh, useRefreshOnFocus } from '@/shared/lib/useRefreshOnFocus';
 
 type Props<T> = {
 	testID: string;
 	query: UseInfiniteQueryResult<InfiniteData<CountedPage<T>>>;
-	onRefresh: () => unknown;
+	onRefresh: () => Promise<{ isError: boolean; errorUpdatedAt: number }>;
 	// 프로젝트가 아직 없거나(null) 목록을 읽는 중이면(undefined) 그 문구를 보인다
 	noProject: boolean | undefined;
 	empty: string;
@@ -16,18 +17,22 @@ type Props<T> = {
 	keyOf: (item: T) => string;
 	// 필터 줄 아래에 붙는 것(전달의 이벤트 조건 칩)
 	header?: ReactNode;
+	// 보이는 목록인지(이벤트 탭은 분할 버튼으로 하나만 보인다). 숨은 목록은 자동 새로고침하지 않는다
+	active?: boolean;
 };
 
 // 카드 목록 한 벌. 끝에 닿으면 다음 쪽(cursor), 당기면 첫 쪽부터, 첫 쪽의 total로 총 건수
-export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFilter, renderItem, keyOf, header }: Props<T>) {
+export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFilter, renderItem, keyOf, header, active = true }: Props<T>) {
 	const items = query.data?.pages.flatMap((page) => page.data) ?? [];
 	const total = query.data?.pages[0]?.total ?? null;
+	const pull = usePullToRefresh(onRefresh);
+	useRefreshOnFocus([query], active);
 
 	const message = () => {
 		if (noProject === undefined) return '불러오는 중';
 		if (noProject) return '프로젝트를 먼저 만드세요.';
 		if (query.isPending) return '불러오는 중';
-		if (query.isError) return errorMessage(query.error);
+		if (pull.showsError(query)) return errorMessage(query.error);
 		return empty;
 	};
 	const more = () => {
@@ -41,7 +46,7 @@ export function PagedList<T>({ testID, query, onRefresh, noProject, empty, onFil
 			keyExtractor={keyOf}
 			renderItem={({ item, index }) => renderItem(item, items[index - 1])}
 			onEndReached={more}
-			refreshControl={<RefreshControl refreshing={query.isRefetching && !query.isFetchingNextPage} onRefresh={() => void onRefresh()} />}
+			refreshControl={<RefreshControl refreshing={pull.pulling} onRefresh={pull.pull} />}
 			ListHeaderComponent={
 				<>
 					<View style={styles.toolbar}>

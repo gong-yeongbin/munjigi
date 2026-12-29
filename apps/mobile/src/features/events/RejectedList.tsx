@@ -13,7 +13,7 @@ const LIMIT = 20;
 const REASONS = [{ value: undefined as RejectionReason | undefined, label: '모든 사유' }, ...Object.entries(REASON_LABEL).map(([value, label]) => ({ value: value as RejectionReason, label }))];
 
 // 인그레스가 거부한 요청("왜 안 들어오지" 확인용). 카드를 누르면 받은 헤더가 펼쳐진다(한 번에 하나)
-export function RejectedList() {
+export function RejectedList({ active }: { active: boolean }) {
 	const project = useProject();
 	const projectId = project.current?.id;
 	const { sources, name } = useSources(projectId);
@@ -30,6 +30,7 @@ export function RejectedList() {
 		<>
 			<PagedList<RejectedRequest>
 				testID="rejected-list"
+				active={active}
 				query={query}
 				onRefresh={refresh}
 				noProject={project.loading ? undefined : projectId === undefined}
